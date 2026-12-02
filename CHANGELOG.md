@@ -1,3 +1,9 @@
+## [1.0.0-dev.8](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.7...v1.0.0-dev.8) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* publish literal touch injection test ([8120674](https://github.com/khamazmi/just-player-custom-patches/commit/81206744735f154d9ed2ba9b7971fca8611f5356))
+
 ## [1.0.0-dev.7](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.6...v1.0.0-dev.7) (2026-12-02)
 
 ### 🐛 Bug Fixes
