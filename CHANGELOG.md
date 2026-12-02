@@ -1,3 +1,13 @@
+## [1.0.0-dev.3](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.2...v1.0.0-dev.3) (2026-12-02)
+
+### ✨ New Features
+
+* add touch event fingerprint ([9ed017d](https://github.com/khamazmi/just-player-custom-patches/commit/9ed017d8ecb814804ce96c3ac450d0964c45e2ff))
+
+### 🐛 Bug Fixes
+
+* cancel temporary speed on touch movement ([46b9f33](https://github.com/khamazmi/just-player-custom-patches/commit/46b9f338ea93def333ff08423e678bf4ec19070b))
+
 ## [1.0.0-dev.2](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.1...v1.0.0-dev.2) (2026-12-02)
 
 ### ✨ New Features
