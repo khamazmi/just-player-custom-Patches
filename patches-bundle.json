@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-02T21:36:45",
-  "description": "## [1.0.0-dev.2](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.1...v1.0.0-dev.2) (2026-12-02)\n\n### ✨ New Features\n\n* add temporary 2x hold playback handler ([8c46b8a](https://github.com/khamazmi/just-player-custom-patches/commit/8c46b8a8248168cf81e07c09e1d496a9f50dc05d))",
-  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.2/patches-1.0.0-dev.2.mpp",
+  "created_at": "2026-12-02T21:42:15",
+  "description": "## [1.0.0-dev.3](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.2...v1.0.0-dev.3) (2026-12-02)\n\n### ✨ New Features\n\n* add touch event fingerprint ([9ed017d](https://github.com/khamazmi/just-player-custom-patches/commit/9ed017d8ecb814804ce96c3ac450d0964c45e2ff))\n\n### 🐛 Bug Fixes\n\n* cancel temporary speed on touch movement ([46b9f33](https://github.com/khamazmi/just-player-custom-patches/commit/46b9f338ea93def333ff08423e678bf4ec19070b))",
+  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.3/patches-1.0.0-dev.3.mpp",
   "signature_download_url": "",
-  "version": "1.0.0-dev.2"
+  "version": "1.0.0-dev.3"
 }
