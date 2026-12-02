@@ -3,9 +3,9 @@ package app.template.extension.extension;
 
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 
 @SuppressWarnings("unused")
@@ -18,6 +18,8 @@ public class ExamplePatch {
         Runnable runnable;
         Object player;
         float previousSpeed;
+        float startX;
+        float startY;
         boolean active;
     }
 
@@ -28,6 +30,9 @@ public class ExamplePatch {
             finish(view);
 
             HoldState state = new HoldState();
+            state.startX = event.getX();
+            state.startY = event.getY();
+
             state.runnable = () -> {
                 try {
                     Object player = view.getClass()
@@ -58,8 +63,23 @@ public class ExamplePatch {
             STATES.put(view, state);
             view.postDelayed(state.runnable, HOLD_DELAY_MS);
 
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            HoldState state = STATES.get(view);
+
+            if (state != null) {
+                float dx = event.getX() - state.startX;
+                float dy = event.getY() - state.startY;
+                int slop = ViewConfiguration.get(view.getContext())
+                        .getScaledTouchSlop();
+
+                if (Math.abs(dx) > slop || Math.abs(dy) > slop) {
+                    finish(view);
+                }
+            }
+
         } else if (action == MotionEvent.ACTION_UP ||
-                action == MotionEvent.ACTION_CANCEL) {
+                action == MotionEvent.ACTION_CANCEL ||
+                action == MotionEvent.ACTION_POINTER_DOWN) {
             finish(view);
         }
     }
