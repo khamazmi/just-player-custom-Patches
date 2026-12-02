@@ -1,3 +1,9 @@
+## [1.0.0-dev.11](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.10...v1.0.0-dev.11) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* resolve Player interface through getPlayer ([f706b3a](https://github.com/khamazmi/just-player-custom-patches/commit/f706b3adea257f303bbb57e7b415d8d5d6fdffea))
+
 ## [1.0.0-dev.10](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.9...v1.0.0-dev.10) (2026-12-02)
 
 ### 🐛 Bug Fixes
