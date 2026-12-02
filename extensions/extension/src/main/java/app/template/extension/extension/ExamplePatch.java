@@ -30,7 +30,11 @@ public class ExamplePatch {
     }
 
     private static void message(View view, String text) {
-        Toast.makeText(view.getContext(), text, Toast.LENGTH_LONG).show();
+        Toast.makeText(
+                view.getContext(),
+                text,
+                Toast.LENGTH_LONG
+        ).show();
     }
 
     public static void handleTouch(View view, MotionEvent event) {
@@ -47,33 +51,38 @@ public class ExamplePatch {
                 message(view, "Diagnostic: hold detected");
 
                 try {
-                    Object player = view.getClass()
-                            .getMethod("getPlayer")
-                            .invoke(view);
+                    Method getPlayer = view.getClass()
+                            .getMethod("getPlayer");
+
+                    Object player = getPlayer.invoke(view);
 
                     if (player == null) {
                         message(view, "Diagnostic: player is NULL");
                         return;
                     }
 
-                    Class<?> playerClass = Class.forName(
-                            "androidx.media3.common.Player"
-                    );
+                    // Obtain the actual Player interface from getPlayer().
+                    Class<?> playerClass = getPlayer.getReturnType();
 
-                    Method isPlaying = playerClass.getMethod("isPlaying");
+                    if (!playerClass.isInstance(player)) {
+                        message(view, "Diagnostic: Player type mismatch");
+                        return;
+                    }
 
-                    if (!(Boolean) isPlaying.invoke(player)) {
+                    boolean playing = (Boolean) playerClass
+                            .getMethod("isPlaying")
+                            .invoke(player);
+
+                    if (!playing) {
                         message(view, "Diagnostic: player not playing");
                         return;
                     }
 
-                    Class<?> parametersClass = Class.forName(
-                            "androidx.media3.common.PlaybackParameters"
-                    );
-
                     Object parameters = playerClass
                             .getMethod("getPlaybackParameters")
                             .invoke(player);
+
+                    Class<?> parametersClass = parameters.getClass();
 
                     float speed = parametersClass
                             .getField("speed")
@@ -91,11 +100,13 @@ public class ExamplePatch {
 
                     Constructor<?> constructor =
                             parametersClass.getConstructor(
-                                    float.class, float.class
+                                    float.class,
+                                    float.class
                             );
 
                     Object fastParameters = constructor.newInstance(
-                            2.0f, pitch
+                            2.0f,
+                            pitch
                     );
 
                     playerClass.getMethod(
@@ -104,6 +115,7 @@ public class ExamplePatch {
                     ).invoke(player, fastParameters);
 
                     state.active = true;
+
                     message(view, "Diagnostic: 2x speed applied");
 
                 } catch (Exception error) {
@@ -113,10 +125,13 @@ public class ExamplePatch {
                         cause = cause.getCause();
                     }
 
-                    message(view, "Diagnostic error: "
-                            + cause.getClass().getSimpleName()
-                            + (cause.getMessage() == null
-                            ? "" : ": " + cause.getMessage()));
+                    String detail = cause.getClass().getSimpleName();
+
+                    if (cause.getMessage() != null) {
+                        detail += ": " + cause.getMessage();
+                    }
+
+                    message(view, "Diagnostic error: " + detail);
                 }
             };
 
@@ -156,10 +171,11 @@ public class ExamplePatch {
             try {
                 Constructor<?> constructor =
                         state.parametersClass.getConstructor(
-                                float.class, float.class
+                                float.class,
+                                float.class
                         );
 
-                Object original = constructor.newInstance(
+                Object originalParameters = constructor.newInstance(
                         state.previousSpeed,
                         state.previousPitch
                 );
@@ -167,13 +183,19 @@ public class ExamplePatch {
                 state.playerClass.getMethod(
                         "setPlaybackParameters",
                         state.parametersClass
-                ).invoke(state.player, original);
+                ).invoke(state.player, originalParameters);
 
                 message(view, "Diagnostic: original speed restored");
 
             } catch (Exception error) {
+                Throwable cause = error;
+
+                while (cause.getCause() != null) {
+                    cause = cause.getCause();
+                }
+
                 message(view, "Restore error: "
-                        + error.getClass().getSimpleName());
+                        + cause.getClass().getSimpleName());
             }
         }
     }
