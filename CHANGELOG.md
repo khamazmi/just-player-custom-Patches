@@ -1,3 +1,9 @@
+## [1.0.0-dev.12](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.11...v1.0.0-dev.12) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* use actual v0.220 playback parameter fields ([e045bb8](https://github.com/khamazmi/just-player-custom-patches/commit/e045bb805c1db5983333263e1275f6507c4139a6))
+
 ## [1.0.0-dev.11](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.10...v1.0.0-dev.11) (2026-12-02)
 
 ### 🐛 Bug Fixes
