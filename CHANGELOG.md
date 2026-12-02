@@ -1,3 +1,9 @@
+## [1.0.0-dev.13](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.12...v1.0.0-dev.13) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* remove diagnostic messages from hold speed ([575f787](https://github.com/khamazmi/just-player-custom-patches/commit/575f787afc2d1faed7e412713b7d847b98399b7b))
+
 ## [1.0.0-dev.12](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.11...v1.0.0-dev.12) (2026-12-02)
 
 ### 🐛 Bug Fixes
