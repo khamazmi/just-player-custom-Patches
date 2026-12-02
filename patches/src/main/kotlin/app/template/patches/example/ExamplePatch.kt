@@ -1,12 +1,8 @@
-
 package app.template.patches.example
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
 import app.template.patches.shared.Constants.COMPATIBILITY_EXAMPLE
-
-private const val EXTENSION_CLASS =
-    "Lapp/template/extension/extension/ExamplePatch;"
 
 @Suppress("unused")
 val examplePatch = patch(
@@ -19,10 +15,10 @@ val examplePatch = patch(
     extendWith("extensions/extension.mpe")
 
     execute {
-                TouchEventFingerprint.method.addInstructions(
+        TouchEventFingerprint.method.addInstructions(
             0,
             """
-                nop
+                invoke-static {p0, p1}, Lapp/template/extension/extension/ExamplePatch;->handleTouch(Landroid/view/View;Landroid/view/MotionEvent;)V
             """
         )
 
