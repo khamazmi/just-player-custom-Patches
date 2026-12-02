@@ -4,7 +4,6 @@ package app.template.extension.extension;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.widget.Toast;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -14,6 +13,7 @@ import java.util.WeakHashMap;
 public class ExamplePatch {
 
     private static final long HOLD_DELAY_MS = 500L;
+
     private static final WeakHashMap<View, HoldState> STATES =
             new WeakHashMap<>();
 
@@ -27,14 +27,6 @@ public class ExamplePatch {
         float startX;
         float startY;
         boolean active;
-    }
-
-    private static void message(View view, String text) {
-        Toast.makeText(
-                view.getContext(),
-                text,
-                Toast.LENGTH_LONG
-        ).show();
     }
 
     public static void handleTouch(View view, MotionEvent event) {
@@ -54,10 +46,7 @@ public class ExamplePatch {
 
                     Object player = getPlayer.invoke(view);
 
-                    if (player == null) {
-                        message(view, "Diagnostic: player is NULL");
-                        return;
-                    }
+                    if (player == null) return;
 
                     Class<?> playerClass = getPlayer.getReturnType();
 
@@ -68,8 +57,6 @@ public class ExamplePatch {
 
                     Class<?> parametersClass = parameters.getClass();
 
-                    // Actual obfuscated fields in Just Player v0.220:
-                    // a = speed, b = pitch.
                     float speed = parametersClass
                             .getField("a")
                             .getFloat(parameters);
@@ -102,22 +89,7 @@ public class ExamplePatch {
 
                     state.active = true;
 
-                    message(view, "2x speed applied");
-
-                } catch (Exception error) {
-                    Throwable cause = error;
-
-                    while (cause.getCause() != null) {
-                        cause = cause.getCause();
-                    }
-
-                    String detail = cause.getClass().getSimpleName();
-
-                    if (cause.getMessage() != null) {
-                        detail += ": " + cause.getMessage();
-                    }
-
-                    message(view, "Diagnostic error: " + detail);
+                } catch (Exception ignored) {
                 }
             };
 
@@ -171,11 +143,7 @@ public class ExamplePatch {
                         state.parametersClass
                 ).invoke(state.player, originalParameters);
 
-                message(view, "Original speed restored");
-
-            } catch (Exception error) {
-                message(view, "Restore error: "
-                        + error.getClass().getSimpleName());
+            } catch (Exception ignored) {
             }
         }
     }
