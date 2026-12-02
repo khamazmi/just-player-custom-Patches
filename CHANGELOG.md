@@ -1,3 +1,9 @@
+## [1.0.0-dev.7](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.6...v1.0.0-dev.7) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* match obfuscated Just Player methods ([9bf1ad6](https://github.com/khamazmi/just-player-custom-patches/commit/9bf1ad6f1c558d13287f8c59c4d5e3ae84383182))
+
 ## [1.0.0-dev.6](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.5...v1.0.0-dev.6) (2026-12-02)
 
 ### 🐛 Bug Fixes
