@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-02T23:05:40",
-  "description": "## [1.0.0-dev.9](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.8...v1.0.0-dev.9) (2026-12-02)\n\n### 🐛 Bug Fixes\n\n* add touch speed diagnostics ([a2d8bc7](https://github.com/khamazmi/just-player-custom-patches/commit/a2d8bc71122285142ec67e472a0adc8288278360))",
-  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.9/patches-1.0.0-dev.9.mpp",
+  "created_at": "2026-12-02T23:11:53",
+  "description": "## [1.0.0-dev.10](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.9...v1.0.0-dev.10) (2026-12-02)\n\n### 🐛 Bug Fixes\n\n* use Media3 Player interface for speed control ([b59fabe](https://github.com/khamazmi/just-player-custom-patches/commit/b59fabe4f924dd03de54b0992fc46b4c9f992a74))",
+  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.10/patches-1.0.0-dev.10.mpp",
   "signature_download_url": "",
-  "version": "1.0.0-dev.9"
+  "version": "1.0.0-dev.10"
 }
