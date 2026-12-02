@@ -48,8 +48,6 @@ public class ExamplePatch {
             state.startY = event.getY();
 
             state.runnable = () -> {
-                message(view, "Diagnostic: hold detected");
-
                 try {
                     Method getPlayer = view.getClass()
                             .getMethod("getPlayer");
@@ -61,35 +59,23 @@ public class ExamplePatch {
                         return;
                     }
 
-                    // Obtain the actual Player interface from getPlayer().
                     Class<?> playerClass = getPlayer.getReturnType();
 
-                    if (!playerClass.isInstance(player)) {
-                        message(view, "Diagnostic: Player type mismatch");
-                        return;
-                    }
+                    Method getParameters = playerClass
+                            .getMethod("getPlaybackParameters");
 
-                    boolean playing = (Boolean) playerClass
-                            .getMethod("isPlaying")
-                            .invoke(player);
-
-                    if (!playing) {
-                        message(view, "Diagnostic: player not playing");
-                        return;
-                    }
-
-                    Object parameters = playerClass
-                            .getMethod("getPlaybackParameters")
-                            .invoke(player);
+                    Object parameters = getParameters.invoke(player);
 
                     Class<?> parametersClass = parameters.getClass();
 
+                    // Actual obfuscated fields in Just Player v0.220:
+                    // a = speed, b = pitch.
                     float speed = parametersClass
-                            .getField("speed")
+                            .getField("a")
                             .getFloat(parameters);
 
                     float pitch = parametersClass
-                            .getField("pitch")
+                            .getField("b")
                             .getFloat(parameters);
 
                     state.player = player;
@@ -116,7 +102,7 @@ public class ExamplePatch {
 
                     state.active = true;
 
-                    message(view, "Diagnostic: 2x speed applied");
+                    message(view, "2x speed applied");
 
                 } catch (Exception error) {
                     Throwable cause = error;
@@ -185,17 +171,11 @@ public class ExamplePatch {
                         state.parametersClass
                 ).invoke(state.player, originalParameters);
 
-                message(view, "Diagnostic: original speed restored");
+                message(view, "Original speed restored");
 
             } catch (Exception error) {
-                Throwable cause = error;
-
-                while (cause.getCause() != null) {
-                    cause = cause.getCause();
-                }
-
                 message(view, "Restore error: "
-                        + cause.getClass().getSimpleName());
+                        + error.getClass().getSimpleName());
             }
         }
     }
