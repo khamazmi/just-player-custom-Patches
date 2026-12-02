@@ -1,3 +1,9 @@
+## [1.0.0-dev.5](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.4...v1.0.0-dev.5) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* match player methods after obfuscation ([8755e2e](https://github.com/khamazmi/just-player-custom-patches/commit/8755e2e6007c2b4a48502853cdfede5d24a72e82))
+
 ## [1.0.0-dev.4](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.3...v1.0.0-dev.4) (2026-12-02)
 
 ### ✨ New Features
