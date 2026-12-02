@@ -1,12 +1,12 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.0.0-dev.1** (`dev`) · **1 patch** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.0.0-dev.2** (`dev`) · **1 patch** across **1 app** · back to [README](README.md)
 
 ---
 
-## XYZ app (com.example.app)
+## Just Player (com.brouken.player)
 
-**Supported versions:** `2.0.0` `1.0.2`
+**Supported versions:** `0.220`
 
 | Patch | Details |
 |---|---|
