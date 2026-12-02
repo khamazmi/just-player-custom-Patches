@@ -1,3 +1,9 @@
+## [1.0.0-dev.9](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.8...v1.0.0-dev.9) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* add touch speed diagnostics ([a2d8bc7](https://github.com/khamazmi/just-player-custom-patches/commit/a2d8bc71122285142ec67e472a0adc8288278360))
+
 ## [1.0.0-dev.8](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.7...v1.0.0-dev.8) (2026-12-02)
 
 ### 🐛 Bug Fixes
