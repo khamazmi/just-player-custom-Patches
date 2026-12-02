@@ -1,3 +1,9 @@
+## [1.0.0-dev.6](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.5...v1.0.0-dev.6) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* resolve touch method through long press fingerprint ([cf0ee9d](https://github.com/khamazmi/just-player-custom-patches/commit/cf0ee9d313410418cef802da55c7e1bac37291c7))
+
 ## [1.0.0-dev.5](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.4...v1.0.0-dev.5) (2026-12-02)
 
 ### 🐛 Bug Fixes
