@@ -1,3 +1,9 @@
+## [1.0.0-dev.10](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.9...v1.0.0-dev.10) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* use Media3 Player interface for speed control ([b59fabe](https://github.com/khamazmi/just-player-custom-patches/commit/b59fabe4f924dd03de54b0992fc46b4c9f992a74))
+
 ## [1.0.0-dev.9](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.8...v1.0.0-dev.9) (2026-12-02)
 
 ### 🐛 Bug Fixes
