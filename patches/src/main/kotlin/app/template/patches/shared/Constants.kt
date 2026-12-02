@@ -10,11 +10,9 @@ object Constants {
         name = "Just Player",
         packageName = "com.brouken.player",
         apkFileType = ApkFileType.APK,
-        appIconColor = 0x000000,
+        appIconColor = 0xFF000000.toInt(),
         targets = listOf(
-            AppTarget(
-                version = "0.220"
-            )
+            AppTarget(version = "0.220")
         )
     )
 }
