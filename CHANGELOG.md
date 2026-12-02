@@ -1,3 +1,13 @@
+## [1.0.0-dev.4](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.3...v1.0.0-dev.4) (2026-12-02)
+
+### ✨ New Features
+
+* add hold for 2x speed patch ([c6786fb](https://github.com/khamazmi/just-player-custom-patches/commit/c6786fb91957cc3b4cc65903992b095923f73600))
+
+### 🐛 Bug Fixes
+
+* correct app icon color format ([e6ec69d](https://github.com/khamazmi/just-player-custom-patches/commit/e6ec69df8dfb4a8ae4ea063c239c1b0c1d482526))
+
 ## [1.0.0-dev.3](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.2...v1.0.0-dev.3) (2026-12-02)
 
 ### ✨ New Features
