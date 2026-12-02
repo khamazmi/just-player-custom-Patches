@@ -7,8 +7,7 @@ import android.view.ViewConfiguration;
 import android.widget.Toast;
 
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 
 @SuppressWarnings("unused")
@@ -21,6 +20,7 @@ public class ExamplePatch {
     private static class HoldState {
         Runnable runnable;
         Object player;
+        Class<?> playerClass;
         Class<?> parametersClass;
         float previousSpeed;
         float previousPitch;
@@ -30,20 +30,7 @@ public class ExamplePatch {
     }
 
     private static void message(View view, String text) {
-        Toast.makeText(
-                view.getContext(),
-                text,
-                Toast.LENGTH_LONG
-        ).show();
-    }
-
-    private static Throwable rootCause(Exception error) {
-        Throwable cause = error;
-        while (cause instanceof InvocationTargetException
-                && ((InvocationTargetException) cause).getTargetException() != null) {
-            cause = ((InvocationTargetException) cause).getTargetException();
-        }
-        return cause;
+        Toast.makeText(view.getContext(), text, Toast.LENGTH_LONG).show();
     }
 
     public static void handleTouch(View view, MotionEvent event) {
@@ -51,8 +38,6 @@ public class ExamplePatch {
 
         if (action == MotionEvent.ACTION_DOWN) {
             finish(view);
-
-            message(view, "Diagnostic: touch hook detected");
 
             HoldState state = new HoldState();
             state.startX = event.getX();
@@ -71,54 +56,67 @@ public class ExamplePatch {
                         return;
                     }
 
-                    boolean playing = (Boolean) player.getClass()
-                            .getMethod("isPlaying")
-                            .invoke(player);
+                    Class<?> playerClass = Class.forName(
+                            "androidx.media3.common.Player"
+                    );
 
-                    if (!playing) {
-                        message(view, "Diagnostic: player is not playing");
+                    Method isPlaying = playerClass.getMethod("isPlaying");
+
+                    if (!(Boolean) isPlaying.invoke(player)) {
+                        message(view, "Diagnostic: player not playing");
                         return;
                     }
 
-                    Object parameters = player.getClass()
+                    Class<?> parametersClass = Class.forName(
+                            "androidx.media3.common.PlaybackParameters"
+                    );
+
+                    Object parameters = playerClass
                             .getMethod("getPlaybackParameters")
                             .invoke(player);
 
-                    Class<?> type = parameters.getClass();
+                    float speed = parametersClass
+                            .getField("speed")
+                            .getFloat(parameters);
 
-                    Field speed = type.getField("speed");
-                    Field pitch = type.getField("pitch");
+                    float pitch = parametersClass
+                            .getField("pitch")
+                            .getFloat(parameters);
 
-                    state.previousSpeed = speed.getFloat(parameters);
-                    state.previousPitch = pitch.getFloat(parameters);
-                    state.parametersClass = type;
                     state.player = player;
+                    state.playerClass = playerClass;
+                    state.parametersClass = parametersClass;
+                    state.previousSpeed = speed;
+                    state.previousPitch = pitch;
 
                     Constructor<?> constructor =
-                            type.getConstructor(float.class, float.class);
+                            parametersClass.getConstructor(
+                                    float.class, float.class
+                            );
 
                     Object fastParameters = constructor.newInstance(
-                            2.0f,
-                            state.previousPitch
+                            2.0f, pitch
                     );
 
-                    player.getClass()
-                            .getMethod("setPlaybackParameters", type)
-                            .invoke(player, fastParameters);
+                    playerClass.getMethod(
+                            "setPlaybackParameters",
+                            parametersClass
+                    ).invoke(player, fastParameters);
 
                     state.active = true;
-
                     message(view, "Diagnostic: 2x speed applied");
 
                 } catch (Exception error) {
-                    Throwable cause = rootCause(error);
-                    String detail = cause.getClass().getSimpleName();
+                    Throwable cause = error;
 
-                    if (cause.getMessage() != null) {
-                        detail += ": " + cause.getMessage();
+                    while (cause.getCause() != null) {
+                        cause = cause.getCause();
                     }
 
-                    message(view, "Diagnostic error: " + detail);
+                    message(view, "Diagnostic error: "
+                            + cause.getClass().getSimpleName()
+                            + (cause.getMessage() == null
+                            ? "" : ": " + cause.getMessage()));
                 }
             };
 
@@ -158,28 +156,24 @@ public class ExamplePatch {
             try {
                 Constructor<?> constructor =
                         state.parametersClass.getConstructor(
-                                float.class,
-                                float.class
+                                float.class, float.class
                         );
 
-                Object originalParameters = constructor.newInstance(
+                Object original = constructor.newInstance(
                         state.previousSpeed,
                         state.previousPitch
                 );
 
-                state.player.getClass()
-                        .getMethod(
-                                "setPlaybackParameters",
-                                state.parametersClass
-                        )
-                        .invoke(state.player, originalParameters);
+                state.playerClass.getMethod(
+                        "setPlaybackParameters",
+                        state.parametersClass
+                ).invoke(state.player, original);
 
                 message(view, "Diagnostic: original speed restored");
 
             } catch (Exception error) {
-                Throwable cause = rootCause(error);
                 message(view, "Restore error: "
-                        + cause.getClass().getSimpleName());
+                        + error.getClass().getSimpleName());
             }
         }
     }
