@@ -1,3 +1,4 @@
+    // Verify literal Smali method injection.
 package app.template.patches.example
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
