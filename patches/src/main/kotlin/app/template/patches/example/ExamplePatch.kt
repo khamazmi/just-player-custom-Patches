@@ -19,10 +19,10 @@ val examplePatch = patch(
     extendWith("extensions/extension.mpe")
 
     execute {
-        TouchEventFingerprint.method.addInstructions(
+                TouchEventFingerprint.method.addInstructions(
             0,
             """
-                invoke-static {p0, p1}, $EXTENSION_CLASS;->handleTouch(Landroid/view/View;Landroid/view/MotionEvent;)V
+                nop
             """
         )
 
