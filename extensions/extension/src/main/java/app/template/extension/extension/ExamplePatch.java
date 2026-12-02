@@ -6,6 +6,8 @@ import android.view.View;
 import android.view.ViewConfiguration;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 
 @SuppressWarnings("unused")
@@ -17,7 +19,9 @@ public class ExamplePatch {
     private static class HoldState {
         Runnable runnable;
         Object player;
+        Class<?> parametersClass;
         float previousSpeed;
+        float previousPitch;
         float startX;
         float startY;
         boolean active;
@@ -47,13 +51,24 @@ public class ExamplePatch {
                     Object parameters = player.getClass()
                             .getMethod("getPlaybackParameters").invoke(player);
 
-                    Field speedField = parameters.getClass().getField("speed");
-                    state.previousSpeed = speedField.getFloat(parameters);
+                    Class<?> type = parameters.getClass();
+                    Field speed = type.getField("speed");
+                    Field pitch = type.getField("pitch");
+
+                    state.previousSpeed = speed.getFloat(parameters);
+                    state.previousPitch = pitch.getFloat(parameters);
+                    state.parametersClass = type;
                     state.player = player;
 
+                    Constructor<?> constructor =
+                            type.getConstructor(float.class, float.class);
+
+                    Object fastParameters =
+                            constructor.newInstance(2.0f, state.previousPitch);
+
                     player.getClass()
-                            .getMethod("setPlaybackSpeed", float.class)
-                            .invoke(player, 2.0f);
+                            .getMethod("setPlaybackParameters", type)
+                            .invoke(player, fastParameters);
 
                     state.active = true;
                 } catch (Exception ignored) {
@@ -93,9 +108,17 @@ public class ExamplePatch {
 
         if (state.active && state.player != null) {
             try {
+                Constructor<?> constructor =
+                        state.parametersClass.getConstructor(
+                                float.class, float.class);
+
+                Object originalParameters = constructor.newInstance(
+                        state.previousSpeed, state.previousPitch);
+
                 state.player.getClass()
-                        .getMethod("setPlaybackSpeed", float.class)
-                        .invoke(state.player, state.previousSpeed);
+                        .getMethod("setPlaybackParameters",
+                                state.parametersClass)
+                        .invoke(state.player, originalParameters);
             } catch (Exception ignored) {
             }
         }
