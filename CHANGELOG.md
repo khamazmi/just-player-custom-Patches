@@ -1,3 +1,9 @@
+## [1.0.0-dev.30](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.29...v1.0.0-dev.30) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Enhance lock icon functionality and appearance ([90866fb](https://github.com/khamazmi/just-player-custom-patches/commit/90866fbccbfae1ffcc56f36c1d0e3e4c4ed5004a))
+
 ## [1.0.0-dev.29](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.28...v1.0.0-dev.29) (2026-12-03)
 
 ### 🐛 Bug Fixes
