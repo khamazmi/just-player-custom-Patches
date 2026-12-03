@@ -1,3 +1,9 @@
+## [1.0.0-dev.21](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.20...v1.0.0-dev.21) (2026-12-03)
+
+### ✨ New Features
+
+* split speed and player lock patches. ([7f59c5e](https://github.com/khamazmi/just-player-custom-patches/commit/7f59c5e2fecf6653dbca9eec1d01b2823b0501eb))
+
 ## [1.0.0-dev.20](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.19...v1.0.0-dev.20) (2026-12-03)
 
 ### 🐛 Bug Fixes

@@ -27,11 +27,11 @@ Once a release is available:
 ## Patches list
 
 <!-- PATCHES_START -->
-> **[v1.0.0-dev.20](https://github.com/khamazmi/just-player-custom-patches/releases/tag/v1.0.0-dev.20)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**1 patch** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.0.0-dev.21](https://github.com/khamazmi/just-player-custom-patches/releases/tag/v1.0.0-dev.21)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**2 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
-| 1 | [**Just Player**](PATCHES.md#just-player-combroukenplayer) | 1 | `0.220` | [`com.brouken.player`](https://play.google.com/store/apps/details?id=com.brouken.player) |
+| 1 | [**Just Player**](PATCHES.md#just-player-combroukenplayer) | 2 | `0.220` | [`com.brouken.player`](https://play.google.com/store/apps/details?id=com.brouken.player) |
 <!-- PATCHES_END -->
 
 ## Development
