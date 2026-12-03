@@ -6,12 +6,14 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.TouchDelegate;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
@@ -411,6 +413,25 @@ public class ExamplePatch {
         button.postDelayed(hide, UNLOCK_HINT_MS);
     }
 
+    private static void installUnlockTouchArea(
+            View playerView,
+            FrameLayout overlay,
+            ImageButton unlock
+    ) {
+        overlay.post(() -> {
+            if (unlock.getParent() != overlay) return;
+
+            Rect hitRect = new Rect();
+            unlock.getHitRect(hitRect);
+
+            // Expand the 46dp button to approximately 100dp.
+            int extra = dp(playerView, 27);
+            hitRect.inset(-extra, -extra);
+
+            overlay.setTouchDelegate(new TouchDelegate(hitRect, unlock));
+        });
+    }
+
     private static void showLockOverlay(View playerView) {
         if (LOCK_OVERLAYS.containsKey(playerView)) {
             showUnlockHint(playerView);
@@ -453,8 +474,6 @@ public class ExamplePatch {
 
         unlock.setOnClickListener(v -> unlockPlayer(playerView));
 
-        // Handle the button's touch sequence directly.
-        // This avoids relying solely on the normal click dispatch.
         unlock.setOnTouchListener((v, event) -> {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
@@ -494,6 +513,8 @@ public class ExamplePatch {
         LOCK_OVERLAYS.put(playerView, overlay);
         UNLOCK_BUTTONS.put(playerView, unlock);
 
+        installUnlockTouchArea(playerView, overlay, unlock);
+
         Runnable confirmation = () -> {
             if (Boolean.TRUE.equals(LOCKED.get(playerView))) {
                 icon.unlocked = true;
@@ -515,6 +536,8 @@ public class ExamplePatch {
         }
 
         if (overlay == null) return;
+
+        overlay.setTouchDelegate(null);
 
         ViewParent parent = overlay.getParent();
         if (parent instanceof ViewGroup) {
