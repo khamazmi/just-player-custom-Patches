@@ -1,3 +1,9 @@
+## [1.0.0-dev.16](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.15...v1.0.0-dev.16) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* restore complete playback patch definition ([f22f406](https://github.com/khamazmi/just-player-custom-patches/commit/f22f4068a05ffa792e8c1636a34beab2224af817))
+
 ## [1.0.0-dev.15](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.14...v1.0.0-dev.15) (2026-12-03)
 
 ### 🐛 Bug Fixes
