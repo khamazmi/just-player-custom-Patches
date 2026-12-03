@@ -1,3 +1,9 @@
+## [1.0.0-dev.22](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.21...v1.0.0-dev.22) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* separate speed and player lock handlers ([8bc760e](https://github.com/khamazmi/just-player-custom-patches/commit/8bc760eaefb484ed3cd75c311a3cf6473ce7b5dd))
+
 ## [1.0.0-dev.21](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.20...v1.0.0-dev.21) (2026-12-03)
 
 ### ✨ New Features
