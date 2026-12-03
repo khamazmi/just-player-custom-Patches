@@ -1,9 +1,16 @@
 
 package app.template.extension.extension;
 
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import android.util.TypedValue;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -17,6 +24,9 @@ public class ExamplePatch {
     private static final WeakHashMap<View, HoldState> STATES =
             new WeakHashMap<>();
 
+    private static final WeakHashMap<View, TextView> INDICATORS =
+            new WeakHashMap<>();
+
     private static class HoldState {
         Runnable runnable;
         Object player;
@@ -27,6 +37,72 @@ public class ExamplePatch {
         float startX;
         float startY;
         boolean active;
+    }
+
+    private static int dp(View view, float value) {
+        return (int) (value * view.getResources()
+                .getDisplayMetrics().density + 0.5f);
+    }
+
+    private static TextView getIndicator(View view) {
+        TextView indicator = INDICATORS.get(view);
+
+        if (indicator != null) return indicator;
+
+        if (!(view instanceof FrameLayout)) return null;
+
+        indicator = new TextView(view.getContext());
+        indicator.setText("2× ⏩");
+        indicator.setTextColor(Color.WHITE);
+        indicator.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        indicator.setTypeface(null, android.graphics.Typeface.BOLD);
+        indicator.setGravity(Gravity.CENTER);
+        indicator.setPadding(
+                dp(view, 16), dp(view, 7),
+                dp(view, 16), dp(view, 7)
+        );
+
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(0xCC292929);
+        background.setCornerRadius(dp(view, 28));
+        indicator.setBackground(background);
+
+        indicator.setClickable(false);
+        indicator.setFocusable(false);
+        indicator.setVisibility(View.GONE);
+        indicator.setElevation(dp(view, 8));
+
+        FrameLayout.LayoutParams params =
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP | Gravity.CENTER_HORIZONTAL
+                );
+
+        params.topMargin = dp(view, 18);
+
+        ((FrameLayout) view).addView(indicator, params);
+
+        INDICATORS.put(view, indicator);
+
+        return indicator;
+    }
+
+    private static void showIndicator(View view) {
+        TextView indicator = getIndicator(view);
+
+        if (indicator != null) {
+            indicator.bringToFront();
+            indicator.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private static void hideIndicator(View view) {
+        TextView indicator = INDICATORS.get(view);
+
+        if (indicator != null) {
+            indicator.setVisibility(View.GONE);
+        }
     }
 
     public static void handleTouch(View view, MotionEvent event) {
@@ -78,8 +154,7 @@ public class ExamplePatch {
                             );
 
                     Object fastParameters = constructor.newInstance(
-                            2.0f,
-                            pitch
+                            2.0f, pitch
                     );
 
                     playerClass.getMethod(
@@ -88,6 +163,7 @@ public class ExamplePatch {
                     ).invoke(player, fastParameters);
 
                     state.active = true;
+                    showIndicator(view);
 
                 } catch (Exception ignored) {
                 }
@@ -124,6 +200,7 @@ public class ExamplePatch {
         if (state == null) return;
 
         view.removeCallbacks(state.runnable);
+        hideIndicator(view);
 
         if (state.active && state.player != null) {
             try {
