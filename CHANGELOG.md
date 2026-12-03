@@ -1,3 +1,9 @@
+## [1.0.0-dev.23](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.22...v1.0.0-dev.23) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Refactor player control methods for unlocking ([726cf38](https://github.com/khamazmi/just-player-custom-patches/commit/726cf38a19e02ae5f99faa6ff08ee84a4085d14a))
+
 ## [1.0.0-dev.22](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.21...v1.0.0-dev.22) (2026-12-03)
 
 ### 🐛 Bug Fixes
