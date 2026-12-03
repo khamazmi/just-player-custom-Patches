@@ -10,17 +10,16 @@ plugins {
     alias(libs.plugins.animalsniffer)
 }
 
-group = "app.template"
+group = "dev.khamazmi.patches"
 
 patches {
-    // TODO: Update this section with your project details.
     about {
-        name = "UserXYZ Patches"
-        description = "Patches for apps I like"
-        source = "git@github.com:UserXYZ/morphe-patches.git"
-        author = "Awesome dev"
-        contact = "na"
-        website = "na"
+        name = "Khamazmi Player Patches"
+        description = "Custom patches for Just Player"
+        source = "https://github.com/khamazmi/just-player-custom-patches"
+        author = "Khamazmi"
+        contact = "https://github.com/khamazmi"
+        website = "https://github.com/khamazmi/just-player-custom-patches"
         license = "GPLv3"
     }
 }
