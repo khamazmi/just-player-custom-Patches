@@ -1,4 +1,3 @@
-
 package app.template.extension.extension;
 
 import android.app.Activity;
@@ -9,109 +8,102 @@ import android.view.ViewTreeObserver;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 
+
 import java.lang.reflect.Field;
+import java.util.WeakHashMap;
 
 public class CustomRotationIcon {
 
-    private static final String ROTATION_ICON_NAME = "zQ1";
+    private static final WeakHashMap<ImageButton, Boolean> APPLIED =
+            new WeakHashMap<>();
 
     public static void install(Activity activity) {
         if (activity == null) return;
 
         View decor = activity.getWindow().getDecorView();
-
         applyToRotationButton(activity, decor);
 
         ViewTreeObserver observer = decor.getViewTreeObserver();
-
-        observer.addOnPreDrawListener(
-                new ViewTreeObserver.OnPreDrawListener() {
-                    @Override
-                    public boolean onPreDraw() {
-                        if (activity.isFinishing()
-                                || activity.isDestroyed()) {
-                            if (decor.getViewTreeObserver().isAlive()) {
-                                decor.getViewTreeObserver()
-                                        .removeOnPreDrawListener(this);
-                            }
-                            return true;
-                        }
-
-                        applyToRotationButton(activity, decor);
-                        return true;
+        observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    ViewTreeObserver current = decor.getViewTreeObserver();
+                    if (current.isAlive()) {
+                        current.removeOnPreDrawListener(this);
                     }
+                    return true;
                 }
-        );
+
+                applyToRotationButton(activity, decor);
+                return true;
+            }
+        });
     }
 
     private static Drawable getOriginalRotationIcon(Activity activity) {
         try {
-            int id = activity.getResources().getIdentifier(
-                    ROTATION_ICON_NAME,
-                    "drawable",
-                    activity.getPackageName()
-            );
-
-            if (id == 0) return null;
-
-            return activity.getResources()
-                    .getDrawable(id, activity.getTheme())
-                    .mutate();
-
+            return OriginalIcons.rotation(activity.getResources());
         } catch (Exception ignored) {
             return null;
         }
     }
 
-    private static void applyToRotationButton(
-            Activity activity,
-            View decor
-    ) {
-        try {
-            Field field = activity.getClass()
-                    .getDeclaredField("buttonRotation");
+    private static void applyToRotationButton(Activity activity, View decor) {
+        ImageButton button = getRotationButton(activity);
 
-            field.setAccessible(true);
-
-            Object value = field.get(activity);
-
-            if (value instanceof ImageButton) {
-                applyIcon(activity, (ImageButton) value);
-                return;
-            }
-
-        } catch (Exception ignored) {
+        if (button != null) {
+            applyIcon(activity, button);
+            return;
         }
 
-        int id = activity.getResources().getIdentifier(
+        int labelId = activity.getResources().getIdentifier(
                 "button_rotate",
                 "string",
                 activity.getPackageName()
         );
 
-        if (id != 0) {
-            String label = activity.getString(id);
+        if (labelId != 0) {
+            String label = activity.getString(labelId);
             findAndApply(activity, decor, label);
         }
     }
 
-    private static void applyIcon(
-            Activity activity,
-            ImageButton button
-    ) {
-        Drawable original = getOriginalRotationIcon(activity);
-        if (original == null) return;
+    private static ImageButton getRotationButton(Activity activity) {
+        Class<?> type = activity.getClass();
 
-        Drawable.ConstantState state = original.getConstantState();
+        while (type != null && type != Object.class) {
+            try {
+                Field field = type.getDeclaredField("buttonRotation");
+                field.setAccessible(true);
+                Object value = field.get(activity);
+                if (value instanceof ImageButton) {
+                    return (ImageButton) value;
+                }
+            } catch (NoSuchFieldException ignored) {
+                // Try the parent class.
+            } catch (Exception ignored) {
+                return null;
+            }
 
-        Drawable drawable = state != null
-                ? state.newDrawable(activity.getResources()).mutate()
-                : original.mutate();
+            type = type.getSuperclass();
+        }
+
+        return null;
+    }
+
+    private static void applyIcon(Activity activity, ImageButton button) {
+        if (button == null || Boolean.TRUE.equals(APPLIED.get(button))) return;
+
+        Drawable drawable = getOriginalRotationIcon(activity);
+        if (drawable == null) return;
 
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         button.setImageDrawable(drawable);
         button.setImageAlpha(255);
         button.invalidate();
+
+        APPLIED.put(button, Boolean.TRUE);
     }
 
     private static void findAndApply(
