@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 
 import java.lang.reflect.Field;
 
@@ -70,6 +71,7 @@ public class CustomRotationIcon {
 
     private static void applyIcon(ImageButton button) {
         if (button.getDrawable() != icon) {
+            button.setScaleType(ImageView.ScaleType.FIT_CENTER);
             button.setImageDrawable(icon);
             button.invalidate();
         }
@@ -101,7 +103,7 @@ public class CustomRotationIcon {
 
         RotationIcon() {
             paint.setColor(Color.WHITE);
-            paint.setStrokeWidth(2.2f);
+            paint.setStrokeWidth(2.6f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
@@ -109,12 +111,12 @@ public class CustomRotationIcon {
 
         @Override
         public int getIntrinsicWidth() {
-            return 24;
+            return 36;
         }
 
         @Override
         public int getIntrinsicHeight() {
-            return 24;
+            return 36;
         }
 
         @Override
@@ -125,12 +127,14 @@ public class CustomRotationIcon {
 
             canvas.translate(bounds.left, bounds.top);
 
+            // Use a 36 x 36 drawable instead of 24 x 24.
             canvas.scale(
-                bounds.width() / 24f,
-                bounds.height() / 24f
+                bounds.width() / 36f,
+                bounds.height() / 36f
             );
 
-            // Enlarge artwork by 40%, keeping it centred.
+            // Centre the artwork and enlarge it.
+            canvas.translate(6f, 6f);
             canvas.scale(1.4f, 1.4f, 12f, 12f);
 
             canvas.save();
