@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-03T19:53:10",
-  "description": "## [1.0.0-dev.23](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.22...v1.0.0-dev.23) (2026-12-03)\n\n### 🐛 Bug Fixes\n\n* Refactor player control methods for unlocking ([726cf38](https://github.com/khamazmi/just-player-custom-patches/commit/726cf38a19e02ae5f99faa6ff08ee84a4085d14a))",
-  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.23/patches-1.0.0-dev.23.mpp",
+  "created_at": "2026-12-03T20:07:07",
+  "description": "## [1.0.0-dev.24](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.23...v1.0.0-dev.24) (2026-12-03)\n\n### 🐛 Bug Fixes\n\n* Add unlock touch area for improved button interaction ([ab105b3](https://github.com/khamazmi/just-player-custom-patches/commit/ab105b3e92f134e301754534b365e8ff97a315c5))",
+  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.24/patches-1.0.0-dev.24.mpp",
   "signature_download_url": "",
-  "version": "1.0.0-dev.23"
+  "version": "1.0.0-dev.24"
 }
