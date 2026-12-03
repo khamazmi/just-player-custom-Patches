@@ -1,3 +1,9 @@
+## [1.0.0-dev.28](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.27...v1.0.0-dev.28) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Refactor comments and enhance canvas scaling ([5da185c](https://github.com/khamazmi/just-player-custom-patches/commit/5da185c635b8c36c83c9691c551b00e9c2610f5b))
+
 ## [1.0.0-dev.27](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.26...v1.0.0-dev.27) (2026-12-03)
 
 ### 🐛 Bug Fixes
