@@ -52,7 +52,7 @@ public class ExamplePatch {
         if (!(view instanceof FrameLayout)) return null;
 
         indicator = new TextView(view.getContext());
-        indicator.setText("2× ⏩");
+        indicator.setText("2× ⏩︎");
         indicator.setTextColor(Color.WHITE);
         indicator.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         indicator.setTypeface(null, android.graphics.Typeface.BOLD);
