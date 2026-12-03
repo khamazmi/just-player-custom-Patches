@@ -2,7 +2,7 @@
 package app.template.patches.example
 
 import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
 import app.template.patches.shared.Constants.COMPATIBILITY_EXAMPLE
 
