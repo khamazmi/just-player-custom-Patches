@@ -2,12 +2,6 @@
 package app.template.extension.extension;
 
 import android.app.Activity;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.PixelFormat;
-import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.ViewGroup;
@@ -19,71 +13,118 @@ import java.lang.reflect.Field;
 
 public class CustomRotationIcon {
 
-    private static Drawable icon;
+    private static final String ROTATION_ICON_NAME = "zQ1";
 
     public static void install(Activity activity) {
-        if (icon == null) {
-            icon = new RotationIcon();
-        }
+        if (activity == null) return;
 
         View decor = activity.getWindow().getDecorView();
 
-        decor.getViewTreeObserver().addOnPreDrawListener(
-            new ViewTreeObserver.OnPreDrawListener() {
-                @Override
-                public boolean onPreDraw() {
-                    boolean found = false;
+        applyToRotationButton(activity, decor);
 
-                    // Find the original rotation button.
-                    try {
-                        Field field = activity.getClass()
-                                .getDeclaredField("buttonRotation");
-                        field.setAccessible(true);
+        ViewTreeObserver observer = decor.getViewTreeObserver();
 
-                        Object value = field.get(activity);
-
-                        if (value instanceof ImageButton) {
-                            applyIcon((ImageButton) value);
-                            found = true;
+        observer.addOnPreDrawListener(
+                new ViewTreeObserver.OnPreDrawListener() {
+                    @Override
+                    public boolean onPreDraw() {
+                        if (activity.isFinishing()
+                                || activity.isDestroyed()) {
+                            if (decor.getViewTreeObserver().isAlive()) {
+                                decor.getViewTreeObserver()
+                                        .removeOnPreDrawListener(this);
+                            }
+                            return true;
                         }
-                    } catch (Exception ignored) {
+
+                        applyToRotationButton(activity, decor);
+                        return true;
                     }
-
-                    // Fallback: find by accessibility description.
-                    if (!found) {
-                        int id = activity.getResources().getIdentifier(
-                            "button_rotate",
-                            "string",
-                            activity.getPackageName()
-                        );
-
-                        if (id != 0) {
-                            String label = activity.getString(id);
-                            findAndApply(decor, label);
-                        }
-                    }
-
-                    return true;
                 }
-            }
         );
     }
 
-    private static void applyIcon(ImageButton button) {
-        if (button.getDrawable() != icon) {
-            button.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            button.setImageDrawable(icon);
-            button.invalidate();
+    private static Drawable getOriginalRotationIcon(Activity activity) {
+        try {
+            int id = activity.getResources().getIdentifier(
+                    ROTATION_ICON_NAME,
+                    "drawable",
+                    activity.getPackageName()
+            );
+
+            if (id == 0) return null;
+
+            return activity.getResources()
+                    .getDrawable(id, activity.getTheme())
+                    .mutate();
+
+        } catch (Exception ignored) {
+            return null;
         }
     }
 
-    private static void findAndApply(View view, String label) {
+    private static void applyToRotationButton(
+            Activity activity,
+            View decor
+    ) {
+        try {
+            Field field = activity.getClass()
+                    .getDeclaredField("buttonRotation");
+
+            field.setAccessible(true);
+
+            Object value = field.get(activity);
+
+            if (value instanceof ImageButton) {
+                applyIcon(activity, (ImageButton) value);
+                return;
+            }
+
+        } catch (Exception ignored) {
+        }
+
+        int id = activity.getResources().getIdentifier(
+                "button_rotate",
+                "string",
+                activity.getPackageName()
+        );
+
+        if (id != 0) {
+            String label = activity.getString(id);
+            findAndApply(activity, decor, label);
+        }
+    }
+
+    private static void applyIcon(
+            Activity activity,
+            ImageButton button
+    ) {
+        Drawable original = getOriginalRotationIcon(activity);
+        if (original == null) return;
+
+        Drawable.ConstantState state = original.getConstantState();
+
+        Drawable drawable = state != null
+                ? state.newDrawable(activity.getResources()).mutate()
+                : original.mutate();
+
+        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        button.setImageDrawable(drawable);
+        button.setImageAlpha(255);
+        button.invalidate();
+    }
+
+    private static void findAndApply(
+            Activity activity,
+            View view,
+            String label
+    ) {
         if (view instanceof ImageButton) {
             ImageButton button = (ImageButton) view;
             CharSequence description = button.getContentDescription();
 
             if (description != null && label.contentEquals(description)) {
-                applyIcon(button);
+                applyIcon(activity, button);
                 return;
             }
         }
@@ -92,96 +133,8 @@ public class CustomRotationIcon {
             ViewGroup group = (ViewGroup) view;
 
             for (int i = 0; i < group.getChildCount(); i++) {
-                findAndApply(group.getChildAt(i), label);
+                findAndApply(activity, group.getChildAt(i), label);
             }
-        }
-    }
-
-    private static class RotationIcon extends Drawable {
-
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        RotationIcon() {
-            paint.setColor(Color.WHITE);
-            paint.setStrokeWidth(2.6f);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-        }
-
-        @Override
-        public int getIntrinsicWidth() {
-            return 36;
-        }
-
-        @Override
-        public int getIntrinsicHeight() {
-            return 36;
-        }
-
-        @Override
-        public void draw(Canvas canvas) {
-            Rect bounds = getBounds();
-
-            int save = canvas.save();
-
-            canvas.translate(bounds.left, bounds.top);
-
-            // Use a 36 x 36 drawable instead of 24 x 24.
-            canvas.scale(
-                bounds.width() / 36f,
-                bounds.height() / 36f
-            );
-
-            // Centre the artwork and enlarge it.
-            canvas.translate(6f, 6f);
-            canvas.scale(1.4f, 1.4f, 12f, 12f);
-
-            canvas.save();
-            canvas.rotate(-43f, 12f, 12f);
-
-            // Tilted phone
-            canvas.drawRoundRect(5, 3, 19, 21, 2, 2, paint);
-            canvas.drawLine(9, 6, 15, 6, paint);
-            canvas.drawLine(10, 18, 14, 18, paint);
-
-            canvas.restore();
-
-            // Rotation arrows
-            Path arrow = new Path();
-
-            arrow.moveTo(3, 8);
-            arrow.lineTo(3, 4);
-            arrow.lineTo(7, 4);
-            canvas.drawPath(arrow, paint);
-
-            arrow.reset();
-
-            arrow.moveTo(21, 16);
-            arrow.lineTo(21, 20);
-            arrow.lineTo(17, 20);
-            canvas.drawPath(arrow, paint);
-
-            canvas.restoreToCount(save);
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-            paint.setAlpha(alpha);
-            invalidateSelf();
-        }
-
-        @Override
-        public void setColorFilter(
-            android.graphics.ColorFilter filter
-        ) {
-            paint.setColorFilter(filter);
-            invalidateSelf();
-        }
-
-        @Override
-        public int getOpacity() {
-            return PixelFormat.TRANSLUCENT;
         }
     }
 }
