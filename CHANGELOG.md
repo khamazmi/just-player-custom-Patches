@@ -1,3 +1,9 @@
+## [1.0.0-dev.17](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.16...v1.0.0-dev.17) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* add native-style lock button beside settings ([014490a](https://github.com/khamazmi/just-player-custom-patches/commit/014490a40406f2dcdd7d2dc2223da590c5c05acc))
+
 ## [1.0.0-dev.16](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.15...v1.0.0-dev.16) (2026-12-03)
 
 ### 🐛 Bug Fixes
