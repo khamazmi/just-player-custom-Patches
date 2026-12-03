@@ -1,3 +1,9 @@
+## [1.0.0-dev.24](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.23...v1.0.0-dev.24) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Add unlock touch area for improved button interaction ([ab105b3](https://github.com/khamazmi/just-player-custom-patches/commit/ab105b3e92f134e301754534b365e8ff97a315c5))
+
 ## [1.0.0-dev.23](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.22...v1.0.0-dev.23) (2026-12-03)
 
 ### 🐛 Bug Fixes
