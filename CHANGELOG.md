@@ -1,3 +1,10 @@
+## [1.0.0-dev.25](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.24...v1.0.0-dev.25) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Implement Remove Rotation Button patch ([ddb3517](https://github.com/khamazmi/just-player-custom-patches/commit/ddb3517b54979cf065f792abfdb8f7bba9472ef6))
+* import path for InstructionExtensions ([9e0ec78](https://github.com/khamazmi/just-player-custom-patches/commit/9e0ec781ef9702a90515e54fe6be950b5d5c2229))
+
 ## [1.0.0-dev.24](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.23...v1.0.0-dev.24) (2026-12-03)
 
 ### 🐛 Bug Fixes
