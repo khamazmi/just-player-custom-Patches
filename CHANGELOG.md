@@ -1,3 +1,9 @@
+## [1.0.0-dev.29](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.28...v1.0.0-dev.29) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Update CustomRotationIcon to use larger drawable size ([91c9cb6](https://github.com/khamazmi/just-player-custom-patches/commit/91c9cb684143def7142832fa013770e6ba1e7c9c))
+
 ## [1.0.0-dev.28](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.27...v1.0.0-dev.28) (2026-12-03)
 
 ### 🐛 Bug Fixes
