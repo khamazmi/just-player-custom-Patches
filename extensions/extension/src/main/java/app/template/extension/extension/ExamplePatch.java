@@ -1,13 +1,8 @@
 
 package app.template.extension.extension;
 
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.PixelFormat;
 import android.graphics.Rect;
-import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
@@ -56,7 +51,8 @@ public class ExamplePatch {
     }
 
     private static int dp(View view, float value) {
-        return (int) (value * view.getResources().getDisplayMetrics().density + 0.5f);
+        return (int) (value * view.getResources()
+                .getDisplayMetrics().density + 0.5f);
     }
 
     private static int getResourceId(View view, String name, String type) {
@@ -65,86 +61,43 @@ public class ExamplePatch {
         );
     }
 
-    // ---------------- LOCK / UNLOCK ICON ----------------
+    // --------------------------------------------------
+    // ORIGINAL JUST PLAYER ICONS
+    // FK = closed lock
+    // y6 = open lock
+    // --------------------------------------------------
 
-    private static class LockIconDrawable extends Drawable {
+    private static Drawable getOriginalIcon(View view, String name) {
+        try {
+            int id = getResourceId(view, name, "drawable");
+            if (id == 0) return null;
 
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private boolean unlocked;
-
-        LockIconDrawable(boolean unlocked) {
-            this.unlocked = unlocked;
-            paint.setColor(Color.WHITE);
-            paint.setStrokeWidth(2.0f);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-        }
-
-        @Override
-        public void draw(Canvas canvas) {
-            Rect bounds = getBounds();
-            int save = canvas.save();
-
-            canvas.translate(bounds.left, bounds.top);
-            canvas.scale(
-                    bounds.width() / 24f,
-                    bounds.height() / 24f
+            Drawable drawable = view.getResources().getDrawable(
+                    id, view.getContext().getTheme()
             );
 
-            // Transparent lock body with white outline.
-            paint.setStyle(Paint.Style.STROKE);
-            canvas.drawRoundRect(
-                    new RectF(5, 10, 19, 21),
-                    1.8f, 1.8f, paint
-            );
+            return drawable == null ? null : drawable.mutate();
 
-            // White outline of the shackle.
-            Path shackle = new Path();
-
-            if (unlocked) {
-                // Open lock.
-                shackle.moveTo(7, 10);
-                shackle.lineTo(7, 7);
-                shackle.cubicTo(7, 1.5f, 17, 1.5f, 17, 7);
-            } else {
-                // Closed lock.
-                shackle.moveTo(7, 10);
-                shackle.lineTo(7, 7);
-                shackle.cubicTo(7, 1.5f, 17, 1.5f, 17, 7);
-                shackle.lineTo(17, 10);
-            }
-
-            canvas.drawPath(shackle, paint);
-
-            // Keyhole.
-            paint.setStyle(Paint.Style.FILL);
-            canvas.drawCircle(12, 14, 1.1f, paint);
-            canvas.drawRect(11.5f, 14, 12.5f, 17, paint);
-
-            paint.setStyle(Paint.Style.STROKE);
-
-            canvas.restoreToCount(save);
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-            paint.setAlpha(alpha);
-            invalidateSelf();
-        }
-
-        @Override
-        public void setColorFilter(android.graphics.ColorFilter filter) {
-            paint.setColorFilter(filter);
-            invalidateSelf();
-        }
-
-        @Override
-        public int getOpacity() {
-            return PixelFormat.TRANSLUCENT;
+        } catch (Exception ignored) {
+            return null;
         }
     }
 
-    // ---------------- 2X SPEED INDICATOR ----------------
+    private static Drawable getLockIcon(View view, boolean unlocked) {
+        Drawable drawable = getOriginalIcon(
+                view, unlocked ? "y6" : "FK"
+        );
+
+        if (drawable != null) {
+            drawable.setAlpha(128);
+        }
+
+        return drawable;
+    }
+
+    // --------------------------------------------------
+    // 2X SPEED INDICATOR
+    // --------------------------------------------------
 
     private static TextView getIndicator(View view) {
         TextView indicator = INDICATORS.get(view);
@@ -197,7 +150,9 @@ public class ExamplePatch {
         if (indicator != null) indicator.setVisibility(View.GONE);
     }
 
-    // ---------------- SPEED PATCH ----------------
+    // --------------------------------------------------
+    // HOLD TO PLAY AT 2X
+    // --------------------------------------------------
 
     public static boolean handleSpeedTouch(View view, MotionEvent event) {
         if (Boolean.TRUE.equals(LOCKED.get(view))) return true;
@@ -218,7 +173,10 @@ public class ExamplePatch {
                     if (player == null) return;
 
                     Class<?> playerClass = getPlayer.getReturnType();
-                    Method getParameters = playerClass.getMethod("getPlaybackParameters");
+                    Method getParameters = playerClass.getMethod(
+                            "getPlaybackParameters"
+                    );
+
                     Object parameters = getParameters.invoke(player);
                     Class<?> parametersClass = parameters.getClass();
 
@@ -237,8 +195,9 @@ public class ExamplePatch {
 
                     Object fastParameters = constructor.newInstance(2.0f, pitch);
 
-                    playerClass.getMethod("setPlaybackParameters", parametersClass)
-                            .invoke(player, fastParameters);
+                    playerClass.getMethod(
+                            "setPlaybackParameters", parametersClass
+                    ).invoke(player, fastParameters);
 
                     state.active = true;
                     showIndicator(view);
@@ -300,7 +259,9 @@ public class ExamplePatch {
         }
     }
 
-    // ---------------- PLAYER LOCK ----------------
+    // --------------------------------------------------
+    // LOCK BUTTON STATE
+    // --------------------------------------------------
 
     private static void updateLockButton(View view) {
         ImageButton button = LOCK_BUTTONS.get(view);
@@ -308,22 +269,23 @@ public class ExamplePatch {
 
         boolean locked = Boolean.TRUE.equals(LOCKED.get(view));
 
-        // The main control remains a closed lock.
-        LockIconDrawable icon = (LockIconDrawable) button.getDrawable();
+        Drawable icon = getLockIcon(view, !locked);
+
         if (icon != null) {
-            icon.unlocked = false;
-            icon.invalidateSelf();
+            button.setImageDrawable(icon);
         }
 
         button.setContentDescription(
                 locked ? "Playback locked" : "Lock playback"
         );
+
         button.invalidate();
     }
 
     private static View findController(View playerView) {
         int id = getResourceId(playerView, "exo_controller", "id");
-        return id == 0 ? null : playerView.getRootView().findViewById(id);
+        return id == 0 ? null
+                : playerView.getRootView().findViewById(id);
     }
 
     private static void fadeOut(View target) {
@@ -331,6 +293,7 @@ public class ExamplePatch {
 
         target.animate().cancel();
         target.setAlpha(1f);
+
         target.animate()
                 .alpha(0f)
                 .setDuration(LOCK_FADE_MS)
@@ -393,6 +356,7 @@ public class ExamplePatch {
 
             for (int i = 0; i < group.getChildCount(); i++) {
                 View child = group.getChildAt(i);
+
                 if (child instanceof TextView) {
                     child.animate().cancel();
                     child.setAlpha(1f);
@@ -417,20 +381,28 @@ public class ExamplePatch {
         restorePlayerControls(playerView);
     }
 
+    // --------------------------------------------------
+    // CENTRAL UNLOCK BUTTON
+    // --------------------------------------------------
+
     private static void showUnlockHint(View playerView) {
         ImageButton button = UNLOCK_BUTTONS.get(playerView);
         if (button == null) return;
 
         Runnable old = LOCK_HIDE_RUNNABLES.get(playerView);
-        if (old != null) button.removeCallbacks(old);
+        if (old != null) {
+            button.removeCallbacks(old);
+        }
 
         button.setVisibility(View.VISIBLE);
         button.bringToFront();
-        button.setAlpha(0.5f);
+        button.setImageDrawable(getLockIcon(playerView, false));
+        button.setImageAlpha(128);
+        button.setAlpha(1f);
 
         Runnable hide = () -> {
             if (Boolean.TRUE.equals(LOCKED.get(playerView))) {
-                button.setAlpha(0f);
+                button.setVisibility(View.INVISIBLE);
             }
         };
 
@@ -449,7 +421,6 @@ public class ExamplePatch {
             Rect hitRect = new Rect();
             unlock.getHitRect(hitRect);
 
-            // Expand the 46dp button to approximately 100dp.
             int extra = dp(playerView, 27);
             hitRect.inset(-extra, -extra);
 
@@ -463,19 +434,21 @@ public class ExamplePatch {
             return;
         }
 
-        View root = playerView.getRootView();
-        if (!(root instanceof ViewGroup)) return;
+        if (!(playerView instanceof ViewGroup)) return;
+
+        ViewGroup parent = (ViewGroup) playerView;
 
         FrameLayout overlay = new FrameLayout(playerView.getContext());
         overlay.setBackgroundColor(Color.TRANSPARENT);
         overlay.setClickable(true);
-        overlay.setFocusable(true);
+        overlay.setFocusable(false);
 
         ImageButton unlock = new ImageButton(playerView.getContext());
-        LockIconDrawable icon = new LockIconDrawable(false);
-        unlock.setImageDrawable(icon);
+
+        unlock.setImageDrawable(getLockIcon(playerView, false));
+        unlock.setImageAlpha(128);
         unlock.setContentDescription("Unlock playback");
-        unlock.setScaleType(ImageButton.ScaleType.CENTER_INSIDE);
+        unlock.setScaleType(ImageButton.ScaleType.FIT_CENTER);
         unlock.setPadding(
                 dp(playerView, 11), dp(playerView, 11),
                 dp(playerView, 11), dp(playerView, 11)
@@ -484,27 +457,29 @@ public class ExamplePatch {
         GradientDrawable background = new GradientDrawable();
         background.setColor(0x66000000);
         background.setCornerRadius(dp(playerView, 24));
-        unlock.setBackground(background);
 
-        unlock.setAlpha(0.5f);
+        unlock.setBackground(background);
+        unlock.setAlpha(1f);
         unlock.setClickable(true);
         unlock.setFocusable(true);
         unlock.setVisibility(View.VISIBLE);
 
-        FrameLayout.LayoutParams buttonParams = new FrameLayout.LayoutParams(
-                dp(playerView, 46),
-                dp(playerView, 46),
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL
-        );
+        FrameLayout.LayoutParams buttonParams =
+                new FrameLayout.LayoutParams(
+                        dp(playerView, 46),
+                        dp(playerView, 46),
+                        Gravity.TOP | Gravity.CENTER_HORIZONTAL
+                );
+
         buttonParams.topMargin = dp(playerView, 12);
         overlay.addView(unlock, buttonParams);
 
         unlock.setOnClickListener(v -> {
             if (!Boolean.TRUE.equals(LOCKED.get(playerView))) return;
 
-            // Briefly show the open-lock state before unlocking.
-            icon.unlocked = true;
-            icon.invalidateSelf();
+            unlock.setImageDrawable(getLockIcon(playerView, true));
+            unlock.setImageAlpha(128);
+            unlock.setContentDescription("Unlocking playback");
             unlock.setClickable(false);
 
             unlock.postDelayed(
@@ -538,15 +513,16 @@ public class ExamplePatch {
                     && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 showUnlockHint(playerView);
             }
-            return true;
+            return false;
         });
 
-        ViewGroup.LayoutParams overlayParams = new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-        );
+        ViewGroup.LayoutParams overlayParams =
+                new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                );
 
-        ((ViewGroup) root).addView(overlay, overlayParams);
+        parent.addView(overlay, overlayParams);
         overlay.bringToFront();
 
         LOCK_OVERLAYS.put(playerView, overlay);
@@ -560,6 +536,7 @@ public class ExamplePatch {
         ImageButton button = UNLOCK_BUTTONS.remove(playerView);
 
         Runnable hide = LOCK_HIDE_RUNNABLES.remove(playerView);
+
         if (button != null && hide != null) {
             button.removeCallbacks(hide);
         }
@@ -569,10 +546,15 @@ public class ExamplePatch {
         overlay.setTouchDelegate(null);
 
         ViewParent parent = overlay.getParent();
+
         if (parent instanceof ViewGroup) {
             ((ViewGroup) parent).removeView(overlay);
         }
     }
+
+    // --------------------------------------------------
+    // ADD LOCK BUTTON TO PLAYER CONTROLS
+    // --------------------------------------------------
 
     private static void addLockButton(View view) {
         if (LOCK_BUTTONS.containsKey(view)) return;
@@ -581,6 +563,7 @@ public class ExamplePatch {
         if (settingsId == 0) return;
 
         View settingsView = view.getRootView().findViewById(settingsId);
+
         if (!(settingsView instanceof ImageButton)) return;
         if (!(settingsView.getParent() instanceof LinearLayout)) return;
 
@@ -591,26 +574,34 @@ public class ExamplePatch {
 
         if (settings.getBackground() != null
                 && settings.getBackground().getConstantState() != null) {
-            button.setBackground(settings.getBackground()
-                    .getConstantState()
-                    .newDrawable(view.getResources())
-                    .mutate());
+            button.setBackground(
+                    settings.getBackground().getConstantState()
+                            .newDrawable(view.getResources())
+                            .mutate()
+            );
         }
 
         button.setPadding(
                 settings.getPaddingLeft(), settings.getPaddingTop(),
                 settings.getPaddingRight(), settings.getPaddingBottom()
         );
-        button.setScaleType(settings.getScaleType());
+
+        button.setScaleType(ImageButton.ScaleType.FIT_CENTER);
         button.setImageTintList(settings.getImageTintList());
         button.setMinimumWidth(settings.getMinimumWidth());
         button.setMinimumHeight(settings.getMinimumHeight());
-        button.setImageDrawable(new LockIconDrawable(false));
+
+        Drawable icon = getLockIcon(view, false);
+        if (icon != null) {
+            button.setImageDrawable(icon);
+        }
+
         button.setContentDescription("Lock playback");
         button.setFocusable(true);
         button.setClickable(true);
 
         ViewGroup.LayoutParams originalParams = settings.getLayoutParams();
+
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(originalParams);
 
@@ -626,8 +617,8 @@ public class ExamplePatch {
             finish(view);
             LOCKED.put(view, true);
 
-            hidePlayerControls(view);
             updateLockButton(view);
+            hidePlayerControls(view);
             showLockOverlay(view);
         });
     }
