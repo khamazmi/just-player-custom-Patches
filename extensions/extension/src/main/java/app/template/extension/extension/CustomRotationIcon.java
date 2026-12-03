@@ -33,7 +33,7 @@ public class CustomRotationIcon {
                 public boolean onPreDraw() {
                     boolean found = false;
 
-                    // First try the original PlayerActivity field.
+                    // Find the original rotation button.
                     try {
                         Field field = activity.getClass()
                                 .getDeclaredField("buttonRotation");
@@ -48,7 +48,7 @@ public class CustomRotationIcon {
                     } catch (Exception ignored) {
                     }
 
-                    // Fallback: find the button using its accessibility label.
+                    // Fallback: find by accessibility description.
                     if (!found) {
                         int id = activity.getResources().getIdentifier(
                             "button_rotate",
@@ -124,10 +124,14 @@ public class CustomRotationIcon {
             int save = canvas.save();
 
             canvas.translate(bounds.left, bounds.top);
+
             canvas.scale(
                 bounds.width() / 24f,
                 bounds.height() / 24f
             );
+
+            // Enlarge artwork by 40%, keeping it centred.
+            canvas.scale(1.4f, 1.4f, 12f, 12f);
 
             canvas.save();
             canvas.rotate(-43f, 12f, 12f);
