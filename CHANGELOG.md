@@ -1,3 +1,9 @@
+## [1.0.0-dev.19](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.18...v1.0.0-dev.19) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* refine lock indicator and temporary unlock interaction ([7e9b1c2](https://github.com/khamazmi/just-player-custom-patches/commit/7e9b1c2387df4393c719865cc69c411e695d0293))
+
 ## [1.0.0-dev.18](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.17...v1.0.0-dev.18) (2026-12-03)
 
 ### 🐛 Bug Fixes
