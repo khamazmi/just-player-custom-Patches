@@ -1,3 +1,9 @@
+## [1.0.0-dev.27](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.26...v1.0.0-dev.27) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Refactor CustomRotationIcon to use applyIcon method ([2fa8d88](https://github.com/khamazmi/just-player-custom-patches/commit/2fa8d889c79474e073984c7c7db864b5ad50b237))
+
 ## [1.0.0-dev.26](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.25...v1.0.0-dev.26) (2026-12-03)
 
 ### 🐛 Bug Fixes
