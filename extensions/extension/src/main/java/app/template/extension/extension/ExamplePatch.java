@@ -314,18 +314,6 @@ public class ExamplePatch {
                 .start();
     }
 
-    private static void fadeIn(View target) {
-        if (target == null) return;
-
-        target.animate().cancel();
-        target.setAlpha(0f);
-        target.setVisibility(View.VISIBLE);
-        target.animate()
-                .alpha(1f)
-                .setDuration(LOCK_FADE_MS)
-                .start();
-    }
-
     private static void hidePlayerControls(View playerView) {
         try {
             Method hide = playerView.getClass().getMethod("hideController");
@@ -393,6 +381,15 @@ public class ExamplePatch {
         }
     }
 
+    private static void unlockPlayer(View playerView) {
+        if (!Boolean.TRUE.equals(LOCKED.get(playerView))) return;
+
+        removeLockOverlay(playerView);
+        LOCKED.remove(playerView);
+        updateLockButton(playerView);
+        restorePlayerControls(playerView);
+    }
+
     private static void showUnlockHint(View playerView) {
         ImageButton button = UNLOCK_BUTTONS.get(playerView);
         if (button == null) return;
@@ -406,7 +403,7 @@ public class ExamplePatch {
 
         Runnable hide = () -> {
             if (Boolean.TRUE.equals(LOCKED.get(playerView))) {
-                button.setVisibility(View.GONE);
+                button.setAlpha(0f);
             }
         };
 
@@ -454,11 +451,28 @@ public class ExamplePatch {
         buttonParams.topMargin = dp(playerView, 12);
         overlay.addView(unlock, buttonParams);
 
-        unlock.setOnClickListener(v -> {
-            removeLockOverlay(playerView);
-            LOCKED.remove(playerView);
-            updateLockButton(playerView);
-            restorePlayerControls(playerView);
+        unlock.setOnClickListener(v -> unlockPlayer(playerView));
+
+        // Handle the button's touch sequence directly.
+        // This avoids relying solely on the normal click dispatch.
+        unlock.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    v.setPressed(true);
+                    return true;
+
+                case MotionEvent.ACTION_UP:
+                    v.setPressed(false);
+                    v.performClick();
+                    return true;
+
+                case MotionEvent.ACTION_CANCEL:
+                    v.setPressed(false);
+                    return true;
+
+                default:
+                    return true;
+            }
         });
 
         overlay.setOnTouchListener((v, event) -> {
