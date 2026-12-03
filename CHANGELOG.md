@@ -1,3 +1,9 @@
+## [1.0.0-dev.32](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.31...v1.0.0-dev.32) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Add OriginalIcons class for embedded player icons ([83fc398](https://github.com/khamazmi/just-player-custom-patches/commit/83fc398620666746bd3dbd9aaf8138eab282424b))
+
 ## [1.0.0-dev.31](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.30...v1.0.0-dev.31) (2026-12-03)
 
 ### 🐛 Bug Fixes
