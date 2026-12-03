@@ -1,7 +1,34 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.0.0-dev.25",
+  "version": "1.0.0-dev.26",
   "patches": [
+    {
+      "name": "Custom Rotation Button Icon",
+      "description": "Replaces the original rotation button icon with a custom tilted-phone rotation icon.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.brouken.player",
+          "name": "Just Player",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "0.220",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
     {
       "name": "Hold for 2x Speed",
       "description": "Temporarily plays at 2x speed while holding the video.",
