@@ -14,51 +14,74 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.ImageButton;
 
-import java.util.WeakHashMap;
+import java.lang.reflect.Field;
 
 public class CustomRotationIcon {
 
-    private static final WeakHashMap<ImageButton, Drawable> ICONS =
-            new WeakHashMap<>();
+    private static Drawable icon;
 
     public static void install(Activity activity) {
+        if (icon == null) {
+            icon = new RotationIcon();
+        }
+
         View decor = activity.getWindow().getDecorView();
 
         decor.getViewTreeObserver().addOnPreDrawListener(
             new ViewTreeObserver.OnPreDrawListener() {
                 @Override
                 public boolean onPreDraw() {
-                    int id = activity.getResources().getIdentifier(
-                        "button_rotate", "string",
-                        activity.getPackageName()
-                    );
+                    boolean found = false;
 
-                    if (id == 0) return true;
+                    // First try the original PlayerActivity field.
+                    try {
+                        Field field = activity.getClass()
+                                .getDeclaredField("buttonRotation");
+                        field.setAccessible(true);
 
-                    String label = activity.getString(id);
-                    apply(decor, label);
+                        Object value = field.get(activity);
+
+                        if (value instanceof ImageButton) {
+                            applyIcon((ImageButton) value);
+                            found = true;
+                        }
+                    } catch (Exception ignored) {
+                    }
+
+                    // Fallback: find the button using its accessibility label.
+                    if (!found) {
+                        int id = activity.getResources().getIdentifier(
+                            "button_rotate",
+                            "string",
+                            activity.getPackageName()
+                        );
+
+                        if (id != 0) {
+                            String label = activity.getString(id);
+                            findAndApply(decor, label);
+                        }
+                    }
+
                     return true;
                 }
             }
         );
     }
 
-    private static void apply(View view, String label) {
+    private static void applyIcon(ImageButton button) {
+        if (button.getDrawable() != icon) {
+            button.setImageDrawable(icon);
+            button.invalidate();
+        }
+    }
+
+    private static void findAndApply(View view, String label) {
         if (view instanceof ImageButton) {
             ImageButton button = (ImageButton) view;
             CharSequence description = button.getContentDescription();
 
             if (description != null && label.contentEquals(description)) {
-                Drawable icon = ICONS.get(button);
-
-                if (icon == null) {
-                    icon = new RotationIcon();
-                    ICONS.put(button, icon);
-                }
-
-                if (button.getDrawable() != icon) {
-                    button.setImageDrawable(icon);
-                }
+                applyIcon(button);
                 return;
             }
         }
@@ -67,12 +90,13 @@ public class CustomRotationIcon {
             ViewGroup group = (ViewGroup) view;
 
             for (int i = 0; i < group.getChildCount(); i++) {
-                apply(group.getChildAt(i), label);
+                findAndApply(group.getChildAt(i), label);
             }
         }
     }
 
     private static class RotationIcon extends Drawable {
+
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         RotationIcon() {
@@ -84,17 +108,31 @@ public class CustomRotationIcon {
         }
 
         @Override
+        public int getIntrinsicWidth() {
+            return 24;
+        }
+
+        @Override
+        public int getIntrinsicHeight() {
+            return 24;
+        }
+
+        @Override
         public void draw(Canvas canvas) {
-            Rect b = getBounds();
+            Rect bounds = getBounds();
+
             int save = canvas.save();
 
-            canvas.translate(b.left, b.top);
-            canvas.scale(b.width() / 24f, b.height() / 24f);
+            canvas.translate(bounds.left, bounds.top);
+            canvas.scale(
+                bounds.width() / 24f,
+                bounds.height() / 24f
+            );
 
             canvas.save();
             canvas.rotate(-43f, 12f, 12f);
 
-            // Phone outline
+            // Tilted phone
             canvas.drawRoundRect(5, 3, 19, 21, 2, 2, paint);
             canvas.drawLine(9, 6, 15, 6, paint);
             canvas.drawLine(10, 18, 14, 18, paint);
@@ -103,12 +141,14 @@ public class CustomRotationIcon {
 
             // Rotation arrows
             Path arrow = new Path();
+
             arrow.moveTo(3, 8);
             arrow.lineTo(3, 4);
             arrow.lineTo(7, 4);
             canvas.drawPath(arrow, paint);
 
             arrow.reset();
+
             arrow.moveTo(21, 16);
             arrow.lineTo(21, 20);
             arrow.lineTo(17, 20);
@@ -124,7 +164,9 @@ public class CustomRotationIcon {
         }
 
         @Override
-        public void setColorFilter(android.graphics.ColorFilter filter) {
+        public void setColorFilter(
+            android.graphics.ColorFilter filter
+        ) {
             paint.setColorFilter(filter);
             invalidateSelf();
         }
@@ -135,4 +177,3 @@ public class CustomRotationIcon {
         }
     }
 }
-
