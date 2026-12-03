@@ -1,3 +1,9 @@
+## [1.0.0-dev.20](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.19...v1.0.0-dev.20) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* hide player controls immediately when locking ([ceacf01](https://github.com/khamazmi/just-player-custom-patches/commit/ceacf01834303a9872552e293a414ab43b73792b))
+
 ## [1.0.0-dev.19](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.18...v1.0.0-dev.19) (2026-12-03)
 
 ### 🐛 Bug Fixes
