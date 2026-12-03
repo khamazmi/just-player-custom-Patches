@@ -1,3 +1,9 @@
+## [1.0.0-dev.33](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.32...v1.0.0-dev.33) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* formatting in README.md ([76bd75e](https://github.com/khamazmi/just-player-custom-patches/commit/76bd75e10bf272af18e8aab2939636507c537310))
+
 ## [1.0.0-dev.32](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.31...v1.0.0-dev.32) (2026-12-03)
 
 ### 🐛 Bug Fixes
