@@ -33,6 +33,7 @@ public class ExamplePatch {
     private static final long HOLD_DELAY_MS = 500L;
     private static final long LOCK_FADE_MS = 500L;
     private static final long UNLOCK_HINT_MS = 1500L;
+    private static final long UNLOCK_TRANSITION_MS = 300L;
 
     private static final WeakHashMap<View, HoldState> STATES = new WeakHashMap<>();
     private static final WeakHashMap<View, TextView> INDICATORS = new WeakHashMap<>();
@@ -64,48 +65,63 @@ public class ExamplePatch {
         );
     }
 
+    // ---------------- LOCK / UNLOCK ICON ----------------
+
     private static class LockIconDrawable extends Drawable {
+
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private boolean unlocked;
 
         LockIconDrawable(boolean unlocked) {
             this.unlocked = unlocked;
             paint.setColor(Color.WHITE);
-            paint.setStyle(Paint.Style.FILL);
+            paint.setStrokeWidth(2.0f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
         }
 
         @Override
         public void draw(Canvas canvas) {
-            android.graphics.Rect bounds = getBounds();
+            Rect bounds = getBounds();
             int save = canvas.save();
 
             canvas.translate(bounds.left, bounds.top);
-            canvas.scale(bounds.width() / 24f, bounds.height() / 24f);
+            canvas.scale(
+                    bounds.width() / 24f,
+                    bounds.height() / 24f
+            );
 
-            canvas.drawRoundRect(new RectF(4, 10, 20, 21), 2, 2, paint);
-
+            // Transparent lock body with white outline.
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(2.2f);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
+            canvas.drawRoundRect(
+                    new RectF(5, 10, 19, 21),
+                    1.8f, 1.8f, paint
+            );
 
-            Path path = new Path();
+            // White outline of the shackle.
+            Path shackle = new Path();
 
             if (unlocked) {
-                path.moveTo(8, 10);
-                path.lineTo(8, 7);
-                path.cubicTo(8, 1.5f, 17, 1.5f, 17, 7);
+                // Open lock.
+                shackle.moveTo(7, 10);
+                shackle.lineTo(7, 7);
+                shackle.cubicTo(7, 1.5f, 17, 1.5f, 17, 7);
             } else {
-                path.moveTo(7, 10);
-                path.lineTo(7, 7);
-                path.cubicTo(7, 1.5f, 17, 1.5f, 17, 7);
-                path.lineTo(17, 10);
+                // Closed lock.
+                shackle.moveTo(7, 10);
+                shackle.lineTo(7, 7);
+                shackle.cubicTo(7, 1.5f, 17, 1.5f, 17, 7);
+                shackle.lineTo(17, 10);
             }
 
-            canvas.drawPath(path, paint);
+            canvas.drawPath(shackle, paint);
+
+            // Keyhole.
             paint.setStyle(Paint.Style.FILL);
-            canvas.drawCircle(12, 14, 1.3f, paint);
-            canvas.drawRect(11.4f, 14, 12.6f, 17, paint);
+            canvas.drawCircle(12, 14, 1.1f, paint);
+            canvas.drawRect(11.5f, 14, 12.5f, 17, paint);
+
+            paint.setStyle(Paint.Style.STROKE);
 
             canvas.restoreToCount(save);
         }
@@ -141,7 +157,10 @@ public class ExamplePatch {
         indicator.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         indicator.setTypeface(null, android.graphics.Typeface.BOLD);
         indicator.setGravity(Gravity.CENTER);
-        indicator.setPadding(dp(view, 16), dp(view, 7), dp(view, 16), dp(view, 7));
+        indicator.setPadding(
+                dp(view, 16), dp(view, 7),
+                dp(view, 16), dp(view, 7)
+        );
 
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xCC292929);
@@ -288,11 +307,17 @@ public class ExamplePatch {
         if (button == null) return;
 
         boolean locked = Boolean.TRUE.equals(LOCKED.get(view));
+
+        // The main control remains a closed lock.
         LockIconDrawable icon = (LockIconDrawable) button.getDrawable();
+        if (icon != null) {
+            icon.unlocked = false;
+            icon.invalidateSelf();
+        }
 
-        if (icon != null) icon.unlocked = locked;
-
-        button.setContentDescription(locked ? "Playback locked" : "Lock playback");
+        button.setContentDescription(
+                locked ? "Playback locked" : "Lock playback"
+        );
         button.invalidate();
     }
 
@@ -451,8 +476,10 @@ public class ExamplePatch {
         unlock.setImageDrawable(icon);
         unlock.setContentDescription("Unlock playback");
         unlock.setScaleType(ImageButton.ScaleType.CENTER_INSIDE);
-        unlock.setPadding(dp(playerView, 11), dp(playerView, 11),
-                dp(playerView, 11), dp(playerView, 11));
+        unlock.setPadding(
+                dp(playerView, 11), dp(playerView, 11),
+                dp(playerView, 11), dp(playerView, 11)
+        );
 
         GradientDrawable background = new GradientDrawable();
         background.setColor(0x66000000);
@@ -472,7 +499,19 @@ public class ExamplePatch {
         buttonParams.topMargin = dp(playerView, 12);
         overlay.addView(unlock, buttonParams);
 
-        unlock.setOnClickListener(v -> unlockPlayer(playerView));
+        unlock.setOnClickListener(v -> {
+            if (!Boolean.TRUE.equals(LOCKED.get(playerView))) return;
+
+            // Briefly show the open-lock state before unlocking.
+            icon.unlocked = true;
+            icon.invalidateSelf();
+            unlock.setClickable(false);
+
+            unlock.postDelayed(
+                    () -> unlockPlayer(playerView),
+                    UNLOCK_TRANSITION_MS
+            );
+        });
 
         unlock.setOnTouchListener((v, event) -> {
             switch (event.getActionMasked()) {
@@ -514,16 +553,6 @@ public class ExamplePatch {
         UNLOCK_BUTTONS.put(playerView, unlock);
 
         installUnlockTouchArea(playerView, overlay, unlock);
-
-        Runnable confirmation = () -> {
-            if (Boolean.TRUE.equals(LOCKED.get(playerView))) {
-                icon.unlocked = true;
-                unlock.invalidate();
-                showUnlockHint(playerView);
-            }
-        };
-
-        unlock.postDelayed(confirmation, 600L);
     }
 
     private static void removeLockOverlay(View playerView) {
@@ -568,8 +597,10 @@ public class ExamplePatch {
                     .mutate());
         }
 
-        button.setPadding(settings.getPaddingLeft(), settings.getPaddingTop(),
-                settings.getPaddingRight(), settings.getPaddingBottom());
+        button.setPadding(
+                settings.getPaddingLeft(), settings.getPaddingTop(),
+                settings.getPaddingRight(), settings.getPaddingBottom()
+        );
         button.setScaleType(settings.getScaleType());
         button.setImageTintList(settings.getImageTintList());
         button.setMinimumWidth(settings.getMinimumWidth());
@@ -580,7 +611,8 @@ public class ExamplePatch {
         button.setClickable(true);
 
         ViewGroup.LayoutParams originalParams = settings.getLayoutParams();
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(originalParams);
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(originalParams);
 
         int index = row.indexOfChild(settings);
         if (index < 0) return;
