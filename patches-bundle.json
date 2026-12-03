@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-03T11:01:39",
-  "description": "## [1.0.0-dev.22](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.21...v1.0.0-dev.22) (2026-12-03)\n\n### 🐛 Bug Fixes\n\n* separate speed and player lock handlers ([8bc760e](https://github.com/khamazmi/just-player-custom-patches/commit/8bc760eaefb484ed3cd75c311a3cf6473ce7b5dd))",
-  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.22/patches-1.0.0-dev.22.mpp",
+  "created_at": "2026-12-03T19:53:10",
+  "description": "## [1.0.0-dev.23](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.22...v1.0.0-dev.23) (2026-12-03)\n\n### 🐛 Bug Fixes\n\n* Refactor player control methods for unlocking ([726cf38](https://github.com/khamazmi/just-player-custom-patches/commit/726cf38a19e02ae5f99faa6ff08ee84a4085d14a))",
+  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.23/patches-1.0.0-dev.23.mpp",
   "signature_download_url": "",
-  "version": "1.0.0-dev.22"
+  "version": "1.0.0-dev.23"
 }
