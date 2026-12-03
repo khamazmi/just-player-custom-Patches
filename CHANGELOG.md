@@ -1,3 +1,9 @@
+## [1.0.0-dev.18](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.17...v1.0.0-dev.18) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* add top unlock overlay and block locked touches ([611f02e](https://github.com/khamazmi/just-player-custom-patches/commit/611f02e196dd66b60c6a020dcb92982a6cc93e60))
+
 ## [1.0.0-dev.17](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.16...v1.0.0-dev.17) (2026-12-03)
 
 ### 🐛 Bug Fixes
