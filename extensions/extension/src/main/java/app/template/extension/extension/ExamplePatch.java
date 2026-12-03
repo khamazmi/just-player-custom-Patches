@@ -35,6 +35,7 @@ public class ExamplePatch {
     private static final WeakHashMap<View, HoldState> STATES = new WeakHashMap<>();
     private static final WeakHashMap<View, TextView> INDICATORS = new WeakHashMap<>();
     private static final WeakHashMap<View, ImageButton> LOCK_BUTTONS = new WeakHashMap<>();
+    private static final WeakHashMap<View, View> CONTROLLERS = new WeakHashMap<>();
     private static final WeakHashMap<View, Boolean> LOCKED = new WeakHashMap<>();
     private static final WeakHashMap<View, FrameLayout> LOCK_OVERLAYS = new WeakHashMap<>();
     private static final WeakHashMap<View, ImageButton> UNLOCK_BUTTONS = new WeakHashMap<>();
