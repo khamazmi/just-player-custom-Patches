@@ -1,3 +1,9 @@
+## [1.0.0-dev.14](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.13...v1.0.0-dev.14) (2026-12-03)
+
+### ✨ New Features
+
+* show 2x speed indicator during hold ([c2c021d](https://github.com/khamazmi/just-player-custom-patches/commit/c2c021da2906dab49d4e8a12551e04e4bef45297))
+
 ## [1.0.0-dev.13](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.12...v1.0.0-dev.13) (2026-12-02)
 
 ### 🐛 Bug Fixes
