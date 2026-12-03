@@ -1,3 +1,9 @@
+## [1.0.0-dev.15](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.14...v1.0.0-dev.15) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* render fast forward indicator in monochrome ([03beb7c](https://github.com/khamazmi/just-player-custom-patches/commit/03beb7caea3e2cc3d30bb7e2deccc4ec5b0dbeb6))
+
 ## [1.0.0-dev.14](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.13...v1.0.0-dev.14) (2026-12-03)
 
 ### ✨ New Features
