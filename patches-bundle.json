@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-02T23:36:18",
-  "description": "## [1.0.0-dev.13](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.12...v1.0.0-dev.13) (2026-12-02)\n\n### 🐛 Bug Fixes\n\n* remove diagnostic messages from hold speed ([575f787](https://github.com/khamazmi/just-player-custom-patches/commit/575f787afc2d1faed7e412713b7d847b98399b7b))",
-  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.13/patches-1.0.0-dev.13.mpp",
+  "created_at": "2026-12-03T08:16:40",
+  "description": "## [1.0.0-dev.14](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.13...v1.0.0-dev.14) (2026-12-03)\n\n### ✨ New Features\n\n* show 2x speed indicator during hold ([c2c021d](https://github.com/khamazmi/just-player-custom-patches/commit/c2c021da2906dab49d4e8a12551e04e4bef45297))",
+  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.14/patches-1.0.0-dev.14.mpp",
   "signature_download_url": "",
-  "version": "1.0.0-dev.13"
+  "version": "1.0.0-dev.14"
 }
