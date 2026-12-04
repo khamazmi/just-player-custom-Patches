@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-03T23:08:02",
-  "description": "## [1.0.0-dev.33](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.32...v1.0.0-dev.33) (2026-12-03)\n\n### 🐛 Bug Fixes\n\n* formatting in README.md ([76bd75e](https://github.com/khamazmi/just-player-custom-patches/commit/76bd75e10bf272af18e8aab2939636507c537310))",
-  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.33/patches-1.0.0-dev.33.mpp",
+  "created_at": "2026-12-04T15:41:46",
+  "description": "## [1.0.0-dev.34](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.33...v1.0.0-dev.34) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* Implement online subtitle patch with controls ([e466a7b](https://github.com/khamazmi/just-player-custom-patches/commit/e466a7b9a50197ff79382a58c6a103f15e6daf5c))\n* Rename detectedTitle to detectedFilename ([4cfe746](https://github.com/khamazmi/just-player-custom-patches/commit/4cfe746b17b27b2505202b5d23d7a4d56afb3ce4))",
+  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.34/patches-1.0.0-dev.34.mpp",
   "signature_download_url": "",
-  "version": "1.0.0-dev.33"
+  "version": "1.0.0-dev.34"
 }
