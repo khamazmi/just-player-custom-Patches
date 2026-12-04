@@ -523,7 +523,7 @@ public final class SubtitlePatch {
         EditText title = new EditText(activity);
         title.setSingleLine(true);
         title.setHint("Leave as detected from filename");
-        String detected = detectedTitle(activity);
+        String detected = detectedFilename(activity);
         title.setText(detected);
         layout.addView(title);
 
@@ -545,7 +545,7 @@ public final class SubtitlePatch {
                 .setPositiveButton("Search", (d, w) -> {
                     String query = title.getText().toString().trim();
                     String lang = language.getText().toString().trim();
-                    if (query.isEmpty()) query = detectedTitle(activity);
+                    if (query.isEmpty()) query = detectedFilename(activity);
                     if (query.isEmpty()) {
                         toast(activity, "Could not identify the video filename");
                         return;
