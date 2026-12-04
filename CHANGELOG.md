@@ -1,3 +1,10 @@
+## [1.0.0-dev.34](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.33...v1.0.0-dev.34) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* Implement online subtitle patch with controls ([e466a7b](https://github.com/khamazmi/just-player-custom-patches/commit/e466a7b9a50197ff79382a58c6a103f15e6daf5c))
+* Rename detectedTitle to detectedFilename ([4cfe746](https://github.com/khamazmi/just-player-custom-patches/commit/4cfe746b17b27b2505202b5d23d7a4d56afb3ce4))
+
 ## [1.0.0-dev.33](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.32...v1.0.0-dev.33) (2026-12-03)
 
 ### 🐛 Bug Fixes
