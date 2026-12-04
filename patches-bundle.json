@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-04T15:41:46",
-  "description": "## [1.0.0-dev.34](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.33...v1.0.0-dev.34) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* Implement online subtitle patch with controls ([e466a7b](https://github.com/khamazmi/just-player-custom-patches/commit/e466a7b9a50197ff79382a58c6a103f15e6daf5c))\n* Rename detectedTitle to detectedFilename ([4cfe746](https://github.com/khamazmi/just-player-custom-patches/commit/4cfe746b17b27b2505202b5d23d7a4d56afb3ce4))",
-  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.34/patches-1.0.0-dev.34.mpp",
+  "created_at": "2026-12-04T16:14:21",
+  "description": "## [1.0.0-dev.35](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.34...v1.0.0-dev.35) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* Refactor OpenSubtitles token management and download logic ([3c8fae0](https://github.com/khamazmi/just-player-custom-patches/commit/3c8fae0756844dacf95626505d71ee8be6e9aee4))",
+  "download_url": "https://github.com/khamazmi/just-player-custom-patches/releases/download/v1.0.0-dev.35/patches-1.0.0-dev.35.mpp",
   "signature_download_url": "",
-  "version": "1.0.0-dev.34"
+  "version": "1.0.0-dev.35"
 }
