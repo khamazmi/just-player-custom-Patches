@@ -394,25 +394,57 @@ final class SubtitleNetwork {
         if ("OpenSubtitles".equals(result.provider)) {
             SharedPreferences preferences = prefs(context);
             String apiKey = value(preferences, OPENSUBTITLES_KEY);
-            if (apiKey == null) throw new IOException("OpenSubtitles API key is missing.");
+
+            if (apiKey == null) {
+                throw new IOException("OpenSubtitles API key is missing.");
+            }
+
             if (result.fileId == null || result.fileId.trim().isEmpty()) {
-                throw new IOException("OpenSubtitles did not provide a file ID for this result.");
+                throw new IOException("OpenSubtitles did not provide a file ID.");
+            }
+
+            String username = value(preferences, OPENSUBTITLES_USER);
+            String password = value(preferences, OPENSUBTITLES_PASSWORD);
+
+            if (username == null || password == null) {
+                throw new IOException(
+                        "OpenSubtitles username and password are required. Please check your settings."
+                );
+            }
+
+            String token = openSubtitlesToken(preferences, apiKey);
+
+            if (token == null || token.trim().isEmpty()) {
+                throw new IOException(
+                        "OpenSubtitles login failed. Check your username, password and API key. Download was not attempted."
+                );
             }
 
             JSONObject payload = new JSONObject();
+
             try {
                 payload.put("file_id", Integer.parseInt(result.fileId));
+                payload.put("sub_format", "srt");
             } catch (NumberFormatException e) {
                 throw new IOException("OpenSubtitles returned an invalid file ID.", e);
             }
 
-            String token = openSubtitlesToken(preferences, apiKey);
-            HttpResponse downloadResponse = openSubtitlesDownload(apiKey, token, payload);
+            HttpResponse downloadResponse =
+                    openSubtitlesDownload(apiKey, token, payload);
 
-            if (downloadResponse.code == 401 && token != null) {
+            if (downloadResponse.code == 401) {
                 forgetOpenSubtitlesToken();
+
                 token = openSubtitlesToken(preferences, apiKey);
-                downloadResponse = openSubtitlesDownload(apiKey, token, payload);
+
+                if (token == null || token.trim().isEmpty()) {
+                    throw new IOException(
+                            "OpenSubtitles authentication expired and login failed."
+                    );
+                }
+
+                downloadResponse =
+                        openSubtitlesDownload(apiKey, token, payload);
             }
 
             if (!downloadResponse.isSuccessful()) {
@@ -420,28 +452,48 @@ final class SubtitleNetwork {
             }
 
             JSONObject responseJson = downloadResponse.json();
-            String link = responseJson == null ? "" : responseJson.optString("link", "").trim();
+
+            String link = responseJson == null
+                    ? ""
+                    : responseJson.optString("link", "").trim();
+
             if (link.isEmpty()) {
-                String detail = responseMessage(downloadResponse.body);
-                throw new IOException(detail.isEmpty()
-                        ? "OpenSubtitles accepted the request but returned no download link."
-                        : "OpenSubtitles returned no download link: " + detail);
+                throw new IOException(
+                        "OpenSubtitles returned no download link. Response: "
+                                + responseMessage(downloadResponse.body)
+                );
             }
 
-            HttpResponse fileResponse = requestResponse(link, "GET", null,
-                    headers("User-Agent", OPENSUBTITLES_USER_AGENT), MAX_SUBTITLE_BYTES);
+            HttpResponse fileResponse = requestResponse(
+                    link,
+                    "GET",
+                    null,
+                    headers("User-Agent", OPENSUBTITLES_USER_AGENT),
+                    MAX_SUBTITLE_BYTES
+            );
+
             if (!fileResponse.isSuccessful()) {
-                throw new IOException("Subtitle file download failed (HTTP " + fileResponse.code + "). "
-                        + responseMessage(fileResponse.body));
+                throw new IOException(
+                        "OpenSubtitles subtitle file download failed (HTTP "
+                                + fileResponse.code + "). "
+                                + responseMessage(fileResponse.body)
+                );
             }
 
             byte[] subtitle = unwrap(fileResponse.body);
+
             if (subtitle == null || subtitle.length == 0) {
-                throw new IOException("OpenSubtitles returned an empty or unsupported subtitle archive.");
+                throw new IOException(
+                        "OpenSubtitles returned an empty or unsupported subtitle archive."
+                );
             }
+
             if (looksLikeHtmlOrJson(subtitle)) {
-                throw new IOException("OpenSubtitles returned a web/API response instead of a subtitle file.");
+                throw new IOException(
+                        "OpenSubtitles returned a web/API response instead of a subtitle file."
+                );
             }
+
             return subtitle;
         }
 
@@ -559,20 +611,70 @@ final class SubtitleNetwork {
     }
 
     private static String responseMessage(byte[] body) {
-        if (body == null || body.length == 0) return "";
+        if (body == null || body.length == 0) {
+            return "The server returned an empty response.";
+        }
+
+        String text = new String(body, StandardCharsets.UTF_8).trim();
+
         try {
-            JSONObject json = new JSONObject(new String(body, StandardCharsets.UTF_8));
-            String message = first(json, "message", "error", "detail", "description");
+            JSONObject json = new JSONObject(text);
+
+            String message = first(
+                    json,
+                    "message",
+                    "error",
+                    "detail",
+                    "description"
+            );
+
             String reset = json.optString("reset_time", "").trim();
-            if (message == null) message = "";
-            if (!reset.isEmpty() && !message.contains(reset)) {
-                message = message.isEmpty() ? "Quota reset: " + reset : message + " (reset: " + reset + ")";
+
+            if (message == null) {
+                message = "";
             }
-            return message.length() > 220 ? message.substring(0, 220) : message;
+
+            if (!reset.isEmpty() && !message.contains(reset)) {
+                message = message.isEmpty()
+                        ? "Quota reset: " + reset
+                        : message + " (reset: " + reset + ")";
+            }
+
+            return message.length() > 300
+                    ? message.substring(0, 300)
+                    : message;
+
         } catch (Exception ignored) {
-            String text = new String(body, StandardCharsets.UTF_8).trim();
-            if (text.startsWith("<")) return "The server returned an HTML page.";
-            return text.length() > 160 ? text.substring(0, 160) : text;
+            if (text.startsWith("<")) {
+                Matcher title = Pattern.compile(
+                        "(?is)<title[^>]*>(.*?)</title>"
+                ).matcher(text);
+
+                if (title.find()) {
+                    String value = title.group(1)
+                            .replaceAll("\\s+", " ")
+                            .trim();
+
+                    return "HTML error page: " + value;
+                }
+
+                String clean = text
+                        .replaceAll("(?is)<script.*?</script>", " ")
+                        .replaceAll("(?is)<style.*?</style>", " ")
+                        .replaceAll("(?s)<[^>]+>", " ")
+                        .replaceAll("&nbsp;", " ")
+                        .replaceAll("&amp;", "&")
+                        .replaceAll("\\s+", " ")
+                        .trim();
+
+                return clean.isEmpty()
+                        ? "The server returned an HTML error page."
+                        : clean.substring(0, Math.min(clean.length(), 300));
+            }
+
+            return text.length() > 300
+                    ? text.substring(0, 300)
+                    : text;
         }
     }
 
