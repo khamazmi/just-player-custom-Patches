@@ -1,3 +1,9 @@
+## [1.0.0-dev.37](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.36...v1.0.0-dev.37) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* Refactor error handling and improve response messages ([4d25032](https://github.com/khamazmi/just-player-custom-patches/commit/4d25032941e3ed581be606b2c77a885224e5c6a2))
+
 ## [1.0.0-dev.36](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.35...v1.0.0-dev.36) (2026-12-04)
 
 ### 🐛 Bug Fixes
