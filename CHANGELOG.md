@@ -1,3 +1,9 @@
+## [1.0.0-dev.35](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.34...v1.0.0-dev.35) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* Refactor OpenSubtitles token management and download logic ([3c8fae0](https://github.com/khamazmi/just-player-custom-patches/commit/3c8fae0756844dacf95626505d71ee8be6e9aee4))
+
 ## [1.0.0-dev.34](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.33...v1.0.0-dev.34) (2026-12-04)
 
 ### 🐛 Bug Fixes
