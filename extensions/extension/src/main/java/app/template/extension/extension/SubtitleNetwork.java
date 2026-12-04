@@ -27,10 +27,6 @@ import java.util.zip.ZipInputStream;
 
 /**
  * Online subtitle providers for the Morphe Just Player extension.
- *
- * This is an independently written adapter for the public provider APIs used by
- * Just Player Pro. Provider endpoints and response fields follow the documented
- * API shapes and the publicly available Pro implementation.
  */
 final class SubtitleNetwork {
 
@@ -42,6 +38,8 @@ final class SubtitleNetwork {
     static final String SUBDL_KEY = "api_subdl";
     static final String WYZIE_KEY = "api_wyzie";
     static final String ADDONS = "stremio_addons";
+
+    private static final String OPENSUBTITLES_USER_AGENT = "JustPlayerPro v1.0";
 
     private static final int CONNECT_TIMEOUT_MS = 12000;
     private static final int READ_TIMEOUT_MS = 20000;
@@ -104,7 +102,6 @@ final class SubtitleNetwork {
                 + (id.year != null && !id.series ? "&year=" + enc(id.year) : ""), null);
         JSONArray results = search == null ? null : search.optJSONArray("results");
 
-        // If the filename's SxxExx parser guessed the wrong type, try the other TMDB index.
         if ((results == null || results.length() == 0) && !id.series) {
             JSONObject tvSearch = getJson("https://api.themoviedb.org/3/search/tv?api_key="
                     + enc(tmdbKey) + "&query=" + enc(id.title), null);
@@ -207,7 +204,7 @@ final class SubtitleNetwork {
 
         for (String params : attempts) {
             JSONObject json = getJson("https://api.opensubtitles.com/api/v1/subtitles?" + params,
-                    headers("Api-Key", key, "User-Agent", "JustPlayerMorphe/1.0"));
+                    headers("Api-Key", key, "User-Agent", OPENSUBTITLES_USER_AGENT));
             JSONArray data = json == null ? null : json.optJSONArray("data");
             if (data == null) continue;
             for (int i = 0; i < data.length(); i++) {
@@ -360,8 +357,6 @@ final class SubtitleNetwork {
         return out;
     }
 
-    // OpenSubtitles authentication is process-cached like the Pro implementation.
-    // Its login response may assign VIP users a dedicated API host (base_url).
     private static final String OPENSUBTITLES_API = "https://api.opensubtitles.com/api/v1";
     private static final long OPENSUBTITLES_TOKEN_LIFETIME_MS = 23L * 60L * 60L * 1000L;
     private static String cachedOpenSubtitlesToken;
@@ -414,7 +409,6 @@ final class SubtitleNetwork {
             String token = openSubtitlesToken(preferences, apiKey);
             HttpResponse downloadResponse = openSubtitlesDownload(apiKey, token, payload);
 
-            // Just Player Pro retries once when the cached bearer token has expired.
             if (downloadResponse.code == 401 && token != null) {
                 forgetOpenSubtitlesToken();
                 token = openSubtitlesToken(preferences, apiKey);
@@ -434,7 +428,8 @@ final class SubtitleNetwork {
                         : "OpenSubtitles returned no download link: " + detail);
             }
 
-            HttpResponse fileResponse = requestResponse(link, "GET", null, null, MAX_SUBTITLE_BYTES);
+            HttpResponse fileResponse = requestResponse(link, "GET", null,
+                    headers("User-Agent", OPENSUBTITLES_USER_AGENT), MAX_SUBTITLE_BYTES);
             if (!fileResponse.isSuccessful()) {
                 throw new IOException("Subtitle file download failed (HTTP " + fileResponse.code + "). "
                         + responseMessage(fileResponse.body));
@@ -488,13 +483,15 @@ final class SubtitleNetwork {
 
             HttpResponse login = requestResponse(OPENSUBTITLES_API + "/login", "POST",
                     payload.toString().getBytes(StandardCharsets.UTF_8),
-                    headers("Api-Key", apiKey, "Content-Type", "application/json"), MAX_JSON_BYTES);
+                    headers("Api-Key", apiKey,
+                            "Content-Type", "application/json",
+                            "User-Agent", OPENSUBTITLES_USER_AGENT), MAX_JSON_BYTES);
             JSONObject json = login.json();
             String token = json == null ? "" : json.optString("token", "").trim();
             if (!login.isSuccessful() || token.isEmpty()) {
                 android.util.Log.w("MorpheSubtitles", "OpenSubtitles login failed (HTTP " + login.code
                         + "): " + responseMessage(login.body));
-                return null; // Pro falls back to anonymous download when login is unavailable.
+                return null;
             }
 
             String baseUrl = json.optString("base_url", "").trim();
@@ -514,7 +511,6 @@ final class SubtitleNetwork {
         if (baseUrl == null || baseUrl.trim().isEmpty()) return OPENSUBTITLES_API;
         String base = baseUrl.trim().replaceAll("/+$", "");
         if (base.regionMatches(true, 0, "https://", 0, 8)) {
-            // Keep the secure scheme supplied by the provider.
         } else if (base.regionMatches(true, 0, "http://", 0, 7)) {
             base = "https://" + base.substring(7);
         } else {
@@ -535,7 +531,9 @@ final class SubtitleNetwork {
     private static HttpResponse openSubtitlesDownload(String apiKey, String token, JSONObject payload)
             throws Exception {
         java.util.Map<String, String> requestHeaders = headers(
-                "Api-Key", apiKey, "Content-Type", "application/json");
+                "Api-Key", apiKey,
+                "Content-Type", "application/json",
+                "User-Agent", OPENSUBTITLES_USER_AGENT);
         String base;
         synchronized (SubtitleNetwork.class) {
             base = token == null ? OPENSUBTITLES_API : cachedOpenSubtitlesBase;
