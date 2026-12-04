@@ -360,44 +360,240 @@ final class SubtitleNetwork {
         return out;
     }
 
-    static byte[] download(Context context, Result result) throws Exception {
-        byte[] bytes;
-        if ("OpenSubtitles".equals(result.provider)) {
-            SharedPreferences p = prefs(context);
-            String key = value(p, OPENSUBTITLES_KEY);
-            if (key == null || result.fileId == null) return null;
+    // OpenSubtitles authentication is process-cached like the Pro implementation.
+    // Its login response may assign VIP users a dedicated API host (base_url).
+    private static final String OPENSUBTITLES_API = "https://api.opensubtitles.com/api/v1";
+    private static final long OPENSUBTITLES_TOKEN_LIFETIME_MS = 23L * 60L * 60L * 1000L;
+    private static String cachedOpenSubtitlesToken;
+    private static String cachedOpenSubtitlesUser;
+    private static String cachedOpenSubtitlesApiKey;
+    private static String cachedOpenSubtitlesBase = OPENSUBTITLES_API;
+    private static long cachedOpenSubtitlesTokenAt;
 
-            JSONObject payload = new JSONObject();
-            payload.put("file_id", Integer.parseInt(result.fileId));
-            String auth = openSubtitlesToken(p, key);
-            JSONObject response = postJson("https://api.opensubtitles.com/api/v1/download",
-                    payload, headers("Api-Key", key, "User-Agent", "JustPlayerMorphe/1.0",
-                            "Authorization", auth == null ? "" : "Bearer " + auth));
-            if (response == null) return null;
-            String link = response.optString("link", "");
-            if (link.isEmpty()) return null;
-            bytes = getBytes(link, null, MAX_SUBTITLE_BYTES);
-        } else {
-            if (result.url == null) return null;
-            bytes = getBytes(result.url, null, MAX_SUBTITLE_BYTES);
+    private static final class HttpResponse {
+        final int code;
+        final byte[] body;
+
+        HttpResponse(int code, byte[] body) {
+            this.code = code;
+            this.body = body == null ? new byte[0] : body;
         }
-        return unwrap(bytes);
+
+        boolean isSuccessful() {
+            return code >= 200 && code < 300;
+        }
+
+        JSONObject json() {
+            if (body.length == 0) return null;
+            try {
+                return new JSONObject(new String(body, StandardCharsets.UTF_8));
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
     }
 
-    private static String openSubtitlesToken(SharedPreferences prefs, String apiKey) {
-        String user = value(prefs, OPENSUBTITLES_USER);
-        String password = value(prefs, OPENSUBTITLES_PASSWORD);
-        if (user == null || password == null) return null;
+    static byte[] download(Context context, Result result) throws Exception {
+        if (result == null) throw new IOException("No subtitle result was selected.");
+
+        if ("OpenSubtitles".equals(result.provider)) {
+            SharedPreferences preferences = prefs(context);
+            String apiKey = value(preferences, OPENSUBTITLES_KEY);
+            if (apiKey == null) throw new IOException("OpenSubtitles API key is missing.");
+            if (result.fileId == null || result.fileId.trim().isEmpty()) {
+                throw new IOException("OpenSubtitles did not provide a file ID for this result.");
+            }
+
+            JSONObject payload = new JSONObject();
+            try {
+                payload.put("file_id", Integer.parseInt(result.fileId));
+            } catch (NumberFormatException e) {
+                throw new IOException("OpenSubtitles returned an invalid file ID.", e);
+            }
+
+            String token = openSubtitlesToken(preferences, apiKey);
+            HttpResponse downloadResponse = openSubtitlesDownload(apiKey, token, payload);
+
+            // Just Player Pro retries once when the cached bearer token has expired.
+            if (downloadResponse.code == 401 && token != null) {
+                forgetOpenSubtitlesToken();
+                token = openSubtitlesToken(preferences, apiKey);
+                downloadResponse = openSubtitlesDownload(apiKey, token, payload);
+            }
+
+            if (!downloadResponse.isSuccessful()) {
+                throw new IOException(openSubtitlesError(downloadResponse));
+            }
+
+            JSONObject responseJson = downloadResponse.json();
+            String link = responseJson == null ? "" : responseJson.optString("link", "").trim();
+            if (link.isEmpty()) {
+                String detail = responseMessage(downloadResponse.body);
+                throw new IOException(detail.isEmpty()
+                        ? "OpenSubtitles accepted the request but returned no download link."
+                        : "OpenSubtitles returned no download link: " + detail);
+            }
+
+            HttpResponse fileResponse = requestResponse(link, "GET", null, null, MAX_SUBTITLE_BYTES);
+            if (!fileResponse.isSuccessful()) {
+                throw new IOException("Subtitle file download failed (HTTP " + fileResponse.code + "). "
+                        + responseMessage(fileResponse.body));
+            }
+
+            byte[] subtitle = unwrap(fileResponse.body);
+            if (subtitle == null || subtitle.length == 0) {
+                throw new IOException("OpenSubtitles returned an empty or unsupported subtitle archive.");
+            }
+            if (looksLikeHtmlOrJson(subtitle)) {
+                throw new IOException("OpenSubtitles returned a web/API response instead of a subtitle file.");
+            }
+            return subtitle;
+        }
+
+        if (result.url == null || result.url.trim().isEmpty()) {
+            throw new IOException("The selected provider did not supply a download URL.");
+        }
+        HttpResponse response = requestResponse(result.url, "GET", null, null, MAX_SUBTITLE_BYTES);
+        if (!response.isSuccessful()) {
+            throw new IOException("Subtitle download failed (HTTP " + response.code + "). "
+                    + responseMessage(response.body));
+        }
+        byte[] subtitle = unwrap(response.body);
+        if (subtitle == null || subtitle.length == 0) {
+            throw new IOException("The provider returned an empty or unsupported subtitle file.");
+        }
+        if (looksLikeHtmlOrJson(subtitle)) {
+            throw new IOException("The provider returned a web/API response instead of a subtitle file.");
+        }
+        return subtitle;
+    }
+
+    private static synchronized String openSubtitlesToken(SharedPreferences preferences, String apiKey) {
+        String username = value(preferences, OPENSUBTITLES_USER);
+        String password = value(preferences, OPENSUBTITLES_PASSWORD);
+        if (username == null || password == null) return null;
+
+        long now = System.currentTimeMillis();
+        if (cachedOpenSubtitlesToken != null
+                && username.equals(cachedOpenSubtitlesUser)
+                && apiKey.equals(cachedOpenSubtitlesApiKey)
+                && now - cachedOpenSubtitlesTokenAt < OPENSUBTITLES_TOKEN_LIFETIME_MS) {
+            return cachedOpenSubtitlesToken;
+        }
+
         try {
             JSONObject payload = new JSONObject();
-            payload.put("username", user);
+            payload.put("username", username);
             payload.put("password", password);
-            JSONObject response = postJson("https://api.opensubtitles.com/api/v1/login", payload,
-                    headers("Api-Key", apiKey, "User-Agent", "JustPlayerMorphe/1.0"));
-            return response == null ? null : response.optString("token", null);
+
+            HttpResponse login = requestResponse(OPENSUBTITLES_API + "/login", "POST",
+                    payload.toString().getBytes(StandardCharsets.UTF_8),
+                    headers("Api-Key", apiKey, "Content-Type", "application/json"), MAX_JSON_BYTES);
+            JSONObject json = login.json();
+            String token = json == null ? "" : json.optString("token", "").trim();
+            if (!login.isSuccessful() || token.isEmpty()) {
+                android.util.Log.w("MorpheSubtitles", "OpenSubtitles login failed (HTTP " + login.code
+                        + "): " + responseMessage(login.body));
+                return null; // Pro falls back to anonymous download when login is unavailable.
+            }
+
+            String baseUrl = json.optString("base_url", "").trim();
+            cachedOpenSubtitlesBase = normalizeOpenSubtitlesBase(baseUrl);
+            cachedOpenSubtitlesToken = token;
+            cachedOpenSubtitlesUser = username;
+            cachedOpenSubtitlesApiKey = apiKey;
+            cachedOpenSubtitlesTokenAt = now;
+            return token;
+        } catch (Exception e) {
+            android.util.Log.w("MorpheSubtitles", "OpenSubtitles login request failed", e);
+            return null;
+        }
+    }
+
+    private static String normalizeOpenSubtitlesBase(String baseUrl) {
+        if (baseUrl == null || baseUrl.trim().isEmpty()) return OPENSUBTITLES_API;
+        String base = baseUrl.trim().replaceAll("/+$", "");
+        if (base.regionMatches(true, 0, "https://", 0, 8)) {
+            // Keep the secure scheme supplied by the provider.
+        } else if (base.regionMatches(true, 0, "http://", 0, 7)) {
+            base = "https://" + base.substring(7);
+        } else {
+            base = "https://" + base;
+        }
+        if (!base.toLowerCase(Locale.ROOT).endsWith("/api/v1")) base += "/api/v1";
+        return base;
+    }
+
+    private static synchronized void forgetOpenSubtitlesToken() {
+        cachedOpenSubtitlesToken = null;
+        cachedOpenSubtitlesUser = null;
+        cachedOpenSubtitlesApiKey = null;
+        cachedOpenSubtitlesBase = OPENSUBTITLES_API;
+        cachedOpenSubtitlesTokenAt = 0L;
+    }
+
+    private static HttpResponse openSubtitlesDownload(String apiKey, String token, JSONObject payload)
+            throws Exception {
+        java.util.Map<String, String> requestHeaders = headers(
+                "Api-Key", apiKey, "Content-Type", "application/json");
+        String base;
+        synchronized (SubtitleNetwork.class) {
+            base = token == null ? OPENSUBTITLES_API : cachedOpenSubtitlesBase;
+        }
+        if (token != null && !token.isEmpty()) {
+            requestHeaders.put("Authorization", "Bearer " + token);
+        }
+        return requestResponse(base + "/download", "POST",
+                payload.toString().getBytes(StandardCharsets.UTF_8), requestHeaders, MAX_JSON_BYTES);
+    }
+
+    private static String openSubtitlesError(HttpResponse response) {
+        String detail = responseMessage(response.body);
+        if (response.code == 406) {
+            String reset = jsonString(response.body, "reset_time");
+            String message = "OpenSubtitles refused the download (HTTP 406), usually because the download quota is exhausted.";
+            if (reset != null && !reset.isEmpty()) message += " Quota reset: " + reset + ".";
+            if (!detail.isEmpty() && !detail.equals(reset)) message += " " + detail;
+            return message;
+        }
+        return "OpenSubtitles download failed (HTTP " + response.code + ")."
+                + (detail.isEmpty() ? " Check the API key and account access." : " " + detail);
+    }
+
+    private static String responseMessage(byte[] body) {
+        if (body == null || body.length == 0) return "";
+        try {
+            JSONObject json = new JSONObject(new String(body, StandardCharsets.UTF_8));
+            String message = first(json, "message", "error", "detail", "description");
+            String reset = json.optString("reset_time", "").trim();
+            if (message == null) message = "";
+            if (!reset.isEmpty() && !message.contains(reset)) {
+                message = message.isEmpty() ? "Quota reset: " + reset : message + " (reset: " + reset + ")";
+            }
+            return message.length() > 220 ? message.substring(0, 220) : message;
+        } catch (Exception ignored) {
+            String text = new String(body, StandardCharsets.UTF_8).trim();
+            if (text.startsWith("<")) return "The server returned an HTML page.";
+            return text.length() > 160 ? text.substring(0, 160) : text;
+        }
+    }
+
+    private static String jsonString(byte[] body, String key) {
+        if (body == null) return null;
+        try {
+            String value = new JSONObject(new String(body, StandardCharsets.UTF_8)).optString(key, "").trim();
+            return value.isEmpty() || "null".equals(value) ? null : value;
         } catch (Exception ignored) {
             return null;
         }
+    }
+
+    private static boolean looksLikeHtmlOrJson(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) return true;
+        int i = 0;
+        while (i < bytes.length && Character.isWhitespace((char) (bytes[i] & 0xff))) i++;
+        if (i >= bytes.length) return true;
+        return bytes[i] == '<' || bytes[i] == '{' || bytes[i] == '[';
     }
 
     private static byte[] unwrap(byte[] bytes) throws IOException {
@@ -546,6 +742,16 @@ final class SubtitleNetwork {
 
     private static byte[] request(String url, String method, byte[] body,
                                   java.util.Map<String, String> headers, int limit) throws Exception {
+        HttpResponse response = requestResponse(url, method, body, headers, limit);
+        if (!response.isSuccessful()) {
+            android.util.Log.w("MorpheSubtitles", "HTTP " + response.code + " from " + url);
+            return null;
+        }
+        return response.body;
+    }
+
+    private static HttpResponse requestResponse(String url, String method, byte[] body,
+                                                 java.util.Map<String, String> headers, int limit) throws Exception {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
@@ -565,15 +771,16 @@ final class SubtitleNetwork {
                 try (OutputStream out = connection.getOutputStream()) { out.write(body); }
             }
             int code = connection.getResponseCode();
-            InputStream in = code >= 200 && code < 400
-                    ? connection.getInputStream() : connection.getErrorStream();
-            if (in == null) return null;
-            byte[] data = readLimited(in, limit);
-            if (code < 200 || code >= 300) {
-                android.util.Log.w("MorpheSubtitles", "HTTP " + code + " from " + url);
-                return null;
+            InputStream in = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
+            byte[] data;
+            if (in == null) {
+                data = new byte[0];
+            } else {
+                try (InputStream stream = in) {
+                    data = readLimited(stream, limit);
+                }
             }
-            return data;
+            return new HttpResponse(code, data);
         } finally {
             if (connection != null) connection.disconnect();
         }
