@@ -1,3 +1,9 @@
+## [1.0.0-dev.36](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.35...v1.0.0-dev.36) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* Refactor SubtitleNetwork for clarity and consistency ([78eaa23](https://github.com/khamazmi/just-player-custom-patches/commit/78eaa234cb945a3658d8d86aafbc1a151a246b49))
+
 ## [1.0.0-dev.35](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.34...v1.0.0-dev.35) (2026-12-04)
 
 ### 🐛 Bug Fixes
