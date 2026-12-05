@@ -10,14 +10,13 @@ import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.util.getFreeRegisterProvider
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
-import [invalid URL].smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 val COMPATIBILITY_NEXT_PLAYER = Compatibility(
     name = "Next Player",
     packageName = "dev.anilbeesetti.nextplayer",
-    // Empty list allows patching any version of Next Player, including future updates
     targets = listOf(),
 )
 
@@ -50,16 +49,15 @@ val nextPlayerFastSeekPatch = bytecodePatch(
     execute {
         val method = exoPlayerBuildFingerprint.method
         val buildIndex = method.instructions.indexOfFirst { instruction ->
-            instruction.opcode == Opcode.INVOKE_VIRTUAL &&
-                (instruction as? ReferenceInstruction)?.reference.let { ref ->
-                    ref is MethodReference &&
-                        ref.definingClass == "Landroidx/media3/exoplayer/ExoPlayer\$Builder;" &&
-                        [invalid URL] == "build"
-                }
+            if (instruction.opcode != Opcode.INVOKE_VIRTUAL) return@indexOfFirst false
+            val methodRef = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+                ?: return@indexOfFirst false
+            methodRef.definingClass == "Landroidx/media3/exoplayer/ExoPlayer\$Builder;" &&
+                methodRef.getName() == "build"
         }
 
         val moveResultIndex = buildIndex + 1
-        val playerRegister = method.getInstruction<OneRegisterInstruction>(moveResultIndex).registerA
+        val playerRegister = (method.getInstruction(moveResultIndex) as OneRegisterInstruction).registerA
         val seekParamRegister = method
             .getFreeRegisterProvider(moveResultIndex + 1, 1, listOf(playerRegister))
             .getFreeRegister4Bit()
@@ -85,20 +83,18 @@ val nextPlayerBackBufferPatch = bytecodePatch(
     execute {
         val method = loadControlBuildFingerprint.method
         val buildIndex = method.instructions.indexOfFirst { instruction ->
-            instruction.opcode == Opcode.INVOKE_VIRTUAL &&
-                (instruction as? ReferenceInstruction)?.reference.let { ref ->
-                    ref is MethodReference &&
-                        ref.definingClass == "Landroidx/media3/exoplayer/DefaultLoadControl\$Builder;" &&
-                        [invalid URL] == "build"
-                }
+            if (instruction.opcode != Opcode.INVOKE_VIRTUAL) return@indexOfFirst false
+            val methodRef = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+                ?: return@indexOfFirst false
+            methodRef.definingClass == "Landroidx/media3/exoplayer/DefaultLoadControl\$Builder;" &&
+                methodRef.getName() == "build"
         }
 
-        val builderRegister = method.getInstruction<FiveRegisterInstruction>(buildIndex).registerC
+        val builderRegister = (method.getInstruction(buildIndex) as FiveRegisterInstruction).registerC
         val freeRegs = method.getFreeRegisterProvider(buildIndex, 2, listOf(builderRegister))
         val durationReg = freeRegs.getFreeRegister4Bit()
         val retainReg = freeRegs.getFreeRegister4Bit()
 
-        // 0x7530 = 30,000 ms (30 seconds), 0x1 = true (retain back buffer from keyframe)
         method.addInstructions(
             buildIndex,
             """
