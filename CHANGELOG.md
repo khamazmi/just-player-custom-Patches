@@ -1,3 +1,10 @@
+## [1.0.0-dev.38](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.37...v1.0.0-dev.38) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Add missing import for instructions in SubtitlePatch ([07fcb5d](https://github.com/khamazmi/just-player-custom-patches/commit/07fcb5dfa89af121f56b983f73ff7b779ceeb721))
+* Update print statement from 'Hello' to 'Goodbye' ([058860d](https://github.com/khamazmi/just-player-custom-patches/commit/058860d6b37a9c84bf1699d78e4eb36ac4fa1c30))
+
 ## [1.0.0-dev.37](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.36...v1.0.0-dev.37) (2026-12-04)
 
 ### 🐛 Bug Fixes

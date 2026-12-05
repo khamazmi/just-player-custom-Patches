@@ -1,12 +1,12 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.0.0-dev.37** (`dev`) · **4 patches** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.0.0-dev.38** (`dev`) · **4 patches** across **1 app** · back to [README](README.md)
 
 ---
 
 ## Just Player (com.brouken.player)
 
-**Supported versions:** `0.220`
+**Supported versions:** `0.220` `0.221`
 
 | Patch | Details |
 |---|---|
