@@ -1,3 +1,9 @@
+## [1.0.0-dev.44](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.43...v1.0.0-dev.44) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Refactor SubtitleNetwork API request headers ([b1b101f](https://github.com/khamazmi/just-player-custom-patches/commit/b1b101f5dd7e53387d95ffe378fce9ef4b3b1d26))
+
 ## [1.0.0-dev.43](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.42...v1.0.0-dev.43) (2026-12-05)
 
 ### 🐛 Bug Fixes

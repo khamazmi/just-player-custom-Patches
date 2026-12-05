@@ -27,7 +27,7 @@ Once a release is available:
 ## Patches list
 
 <!-- PATCHES_START -->
-> **[v1.0.0-dev.43](https://github.com/khamazmi/just-player-custom-patches/releases/tag/v1.0.0-dev.43)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**4 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.0.0-dev.44](https://github.com/khamazmi/just-player-custom-patches/releases/tag/v1.0.0-dev.44)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**4 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
