@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.0.0-dev.46",
+  "version": "1.0.0-dev.47",
   "patches": [
     {
       "name": "Back Buffer (30s)",
@@ -80,6 +80,87 @@
             },
             {
               "version": "0.221",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Native Mode: 30s Keyframe Back Buffer",
+      "description": "Upgrades Mpv∞ Native Media3 back buffer from (10s, false) to (30s, true) for faster, smoother scrubbing.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "app.infinity.mpvz",
+          "name": "Mpv∞",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": null,
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": null,
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Native Mode: Enable CBR Seeking",
+      "description": "Enables constant-bitrate seeking on DefaultExtractorsFactory so files without full seek tables can scrub in Native mode like Just Player.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "app.infinity.mpvz",
+          "name": "Mpv∞",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": null,
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": null,
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Native Mode: Prefer FFmpeg Decoders",
+      "description": "Switches Mpv∞ Native Media3 from EXTENSION_RENDERER_MODE_ON to PREFER so bundled FFmpeg handles stubborn audio/video tracks like Just Player.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "app.infinity.mpvz",
+          "name": "Mpv∞",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": null,
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": null,
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,

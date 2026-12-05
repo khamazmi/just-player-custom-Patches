@@ -27,12 +27,13 @@ Once a release is available:
 ## Patches list
 
 <!-- PATCHES_START -->
-> **[v1.0.0-dev.46](https://github.com/khamazmi/just-player-custom-patches/releases/tag/v1.0.0-dev.46)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**6 patches** across **2 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.0.0-dev.47](https://github.com/khamazmi/just-player-custom-patches/releases/tag/v1.0.0-dev.47)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**9 patches** across **3 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
 | 1 | [**Just Player**](PATCHES.md#just-player-combroukenplayer) | 4 | `0.220`, `0.221` | [`com.brouken.player`](https://play.google.com/store/apps/details?id=com.brouken.player) |
-| 2 | [**Next Player**](PATCHES.md#next-player-devanilbeesettinextplayer) | 2 | — | [`dev.anilbeesetti.nextplayer`](https://play.google.com/store/apps/details?id=dev.anilbeesetti.nextplayer) |
+| 2 | [**Mpv∞**](PATCHES.md#mpv-appinfinitympvz) | 3 | — | [`app.infinity.mpvz`](https://play.google.com/store/apps/details?id=app.infinity.mpvz) |
+| 3 | [**Next Player**](PATCHES.md#next-player-devanilbeesettinextplayer) | 2 | — | [`dev.anilbeesetti.nextplayer`](https://play.google.com/store/apps/details?id=dev.anilbeesetti.nextplayer) |
 <!-- PATCHES_END -->
 
 ## Development

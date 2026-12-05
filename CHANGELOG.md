@@ -1,3 +1,9 @@
+## [1.0.0-dev.47](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.46...v1.0.0-dev.47) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Update method call locations and runtime config generation ([202ea58](https://github.com/khamazmi/just-player-custom-patches/commit/202ea582345a4e614f3d4be74e72c1b0b8851384))
+
 ## [1.0.0-dev.46](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.45...v1.0.0-dev.46) (2026-12-05)
 
 ### 🐛 Bug Fixes
