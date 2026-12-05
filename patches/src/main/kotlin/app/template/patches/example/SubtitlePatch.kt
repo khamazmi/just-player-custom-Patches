@@ -3,14 +3,12 @@ package app.template.patches.example
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.InstructionLocation
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.resourceLiteral
 import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.string
-import app.morphe.patcher.util.addInstructionsAtControlFlowLabel
 import app.morphe.patcher.util.addPatchInterface
 import app.morphe.patcher.util.getReference
 import app.template.patches.shared.Constants.COMPATIBILITY_EXAMPLE
@@ -165,10 +163,9 @@ val subtitlePatch = patch(
         playerActivityClass.addPatchInterface(PLAYER_BRIDGE, "patch_getPlayerView", playerViewField)
         playerActivityClass.addPatchInterface(PLAYER_BRIDGE, "patch_getPrefs", prefsField)
 
-        // Install the subtitle search button after onCreate finishes inflating player controls.
-        val onCreateMethod = createMatch.method
-        onCreateMethod.addInstructionsAtControlFlowLabel(
-            onCreateMethod.instructions.lastIndex,
+        // Hook at index 0 so p0 is always PlayerActivity; install() posts until views exist.
+        createMatch.method.addInstructions(
+            0,
             """
                 invoke-static {p0}, Lapp/template/extension/extension/SubtitlePatch;->install(Landroid/app/Activity;)V
             """
@@ -182,25 +179,19 @@ val subtitlePatch = patch(
             """
         )
 
-        // Keep user-customized subtitle size, colour, and position after stock style updates.
-        listOf(
-            PlayerUpdateSubtitleStyleFingerprint.method,
-            PlayerSetSubtitleTextSizeFingerprint.method
-        ).forEach { targetMethod ->
-            targetMethod.instructions
-                .withIndex()
-                .filter { it.value.opcode == Opcode.RETURN_VOID }
-                .map { it.index }
-                .reversed()
-                .forEach { returnIndex ->
-                    targetMethod.addInstructionsAtControlFlowLabel(
-                        returnIndex,
-                        """
-                            invoke-static {p0}, Lapp/template/extension/extension/SubtitlePatch;->onSubtitleStyleApplied(Landroid/app/Activity;)V
-                        """
-                    )
-                }
-        }
+        // Hook at index 0 and post custom style application until after the stock update finishes.
+        PlayerUpdateSubtitleStyleFingerprint.method.addInstructions(
+            0,
+            """
+                invoke-static {p0}, Lapp/template/extension/extension/SubtitlePatch;->onSubtitleStyleApplied(Landroid/app/Activity;)V
+            """
+        )
+        PlayerSetSubtitleTextSizeFingerprint.method.addInstructions(
+            0,
+            """
+                invoke-static {p0}, Lapp/template/extension/extension/SubtitlePatch;->onSubtitleStyleApplied(Landroid/app/Activity;)V
+            """
+        )
 
         // Handle the subtitle document picker opened by the new menu.
         PlayerActivityResultFingerprint.method.addInstructions(
