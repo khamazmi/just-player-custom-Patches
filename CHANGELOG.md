@@ -1,3 +1,9 @@
+## [1.0.0-dev.40](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.39...v1.0.0-dev.40) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Refactor methodCall and fieldAccess usage in SubtitlePatch ([0ffa8fd](https://github.com/khamazmi/just-player-custom-patches/commit/0ffa8fd8150357303a31e6beea57ff8bd16cf48d))
+
 ## [1.0.0-dev.39](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.38...v1.0.0-dev.39) (2026-12-05)
 
 ### 🐛 Bug Fixes
