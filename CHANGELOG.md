@@ -1,3 +1,9 @@
+## [1.0.0-dev.42](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.41...v1.0.0-dev.42) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Refactor decor view handling in SubtitlePatch ([2416352](https://github.com/khamazmi/just-player-custom-patches/commit/24163520e1ae030ddeed78603a461f3603ae9e4b))
+
 ## [1.0.0-dev.41](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.40...v1.0.0-dev.41) (2026-12-05)
 
 ### 🐛 Bug Fixes
