@@ -1,3 +1,9 @@
+## [1.0.0-dev.43](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.42...v1.0.0-dev.43) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Refactor SubtitlePatch for improved subtitle handling ([5e09e16](https://github.com/khamazmi/just-player-custom-patches/commit/5e09e162f4173be30888e480a366d7db78273477))
+
 ## [1.0.0-dev.42](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.41...v1.0.0-dev.42) (2026-12-05)
 
 ### 🐛 Bug Fixes
