@@ -63,10 +63,7 @@ private object PlayerReleaseFingerprint : Fingerprint(
             type = "Landroid/widget/TextView;",
             opcode = Opcode.IGET_OBJECT
         ),
-        methodCall(
-            definingClass = "Landroid/widget/TextView;",
-            name = "setVisibility"
-        )
+        methodCall(name = "setVisibility")
     )
 )
 
@@ -88,8 +85,7 @@ private object PlayerSetSubtitleTextSizeFingerprint : Fingerprint(
     returnType = "V",
     parameters = listOf("I"),
     filters = listOf(
-        fieldAccess(definingClass = "Landroid/util/DisplayMetrics;", name = "heightPixels"),
-        fieldAccess(definingClass = "Landroid/util/DisplayMetrics;", name = "widthPixels")
+        fieldAccess(definingClass = "Landroid/util/DisplayMetrics;", name = "heightPixels")
     )
 )
 
