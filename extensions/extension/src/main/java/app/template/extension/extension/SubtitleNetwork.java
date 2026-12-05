@@ -47,7 +47,8 @@ final class SubtitleNetwork {
     static final String WYZIE_KEY = "api_wyzie";
     static final String ADDONS = "stremio_addons";
 
-    private static final String DEFAULT_ADDON = "https://opensubtitles-v3.strem.io";
+    static final String DEFAULT_ADDON = "https://opensubtitles-v3.strem.io";
+    private static final String CINEMETA_BASE = "https://v3-cinemeta.strem.io";
     private static final String OPENSUBTITLES_API = "https://api.opensubtitles.com/api/v1";
     private static final String OPENSUBTITLES_USER_AGENT = "JustPlayerPro v1.0";
     private static final long OPENSUBTITLES_TOKEN_LIFETIME_MS = 23L * 60L * 60L * 1000L;
@@ -142,8 +143,19 @@ final class SubtitleNetwork {
     private static String cachedOpenSubtitlesBase = OPENSUBTITLES_API;
     private static long cachedOpenSubtitlesTokenAt;
     private static long openSubtitlesLoginFailedAt;
+    private static String lastOpenSubtitlesLoginError;
 
     private SubtitleNetwork() {
+    }
+
+    static synchronized void resetOpenSubtitlesSession() {
+        cachedOpenSubtitlesToken = null;
+        cachedOpenSubtitlesUser = null;
+        cachedOpenSubtitlesApiKey = null;
+        cachedOpenSubtitlesBase = OPENSUBTITLES_API;
+        cachedOpenSubtitlesTokenAt = 0L;
+        openSubtitlesLoginFailedAt = 0L;
+        lastOpenSubtitlesLoginError = null;
     }
 
     static final class Identity {
@@ -204,53 +216,159 @@ final class SubtitleNetwork {
             id = fileId;
         }
 
-        SharedPreferences prefs = prefs(context);
-        String tmdbKey = value(prefs, TMDB_KEY);
-        if (tmdbKey == null || id.title == null || id.title.trim().isEmpty()) {
+        if (id.title == null || id.title.trim().isEmpty()) {
             return id;
         }
 
-        String kind = id.series ? "tv" : "movie";
-        JSONObject search = getJson("https://api.themoviedb.org/3/search/" + kind
-                + "?api_key=" + enc(tmdbKey)
-                + "&query=" + enc(id.title)
-                + (id.year != null && !id.series ? "&year=" + enc(id.year) : ""), null);
-        JSONArray results = search == null ? null : search.optJSONArray("results");
-
-        if ((results == null || results.length() == 0) && !id.series) {
-            JSONObject tvSearch = getJson("https://api.themoviedb.org/3/search/tv?api_key="
-                    + enc(tmdbKey) + "&query=" + enc(id.title), null);
-            JSONArray tvResults = tvSearch == null ? null : tvSearch.optJSONArray("results");
-            if (tvResults != null && tvResults.length() > 0) {
-                id.series = true;
-                results = tvResults;
-                kind = "tv";
-            }
+        SharedPreferences prefs = prefs(context);
+        String tmdbKey = value(prefs, TMDB_KEY);
+        if (tmdbKey != null) {
+            resolveFromTmdb(id, tmdbKey);
         }
 
-        if (results == null || results.length() == 0) return id;
-
-        JSONObject top = results.optJSONObject(0);
-        if (top == null) return id;
-
-        id.tmdbId = top.optInt("id", 0);
-        String resolvedTitle = top.optString(id.series ? "name" : "title", "");
-        if (!resolvedTitle.isEmpty()) id.title = resolvedTitle;
-        String date = top.optString(id.series ? "first_air_date" : "release_date", "");
-        if (date.length() >= 4) id.year = date.substring(0, 4);
-
-        if (id.tmdbId > 0) {
-            JSONObject external = getJson("https://api.themoviedb.org/3/" + kind + "/"
-                    + id.tmdbId + "/external_ids?api_key=" + enc(tmdbKey), null);
-            if (external != null) {
-                String imdb = external.optString("imdb_id", "");
-                if (!imdb.isEmpty() && !"null".equals(imdb)) {
-                    if (id.series) id.parentImdbId = imdb;
-                    else id.imdbId = imdb;
-                }
-            }
+        String resolvedImdb = id.series ? id.parentImdbId : id.imdbId;
+        if (resolvedImdb == null || resolvedImdb.isEmpty()) {
+            resolveFromCinemeta(id);
         }
         return id;
+    }
+
+    private static void resolveFromTmdb(Identity id, String tmdbKey) {
+        try {
+            String kind = id.series ? "tv" : "movie";
+            JSONArray results = null;
+            if (!id.series && id.year != null) {
+                JSONObject withYear = getJson("https://api.themoviedb.org/3/search/movie?api_key="
+                        + enc(tmdbKey) + "&query=" + enc(id.title) + "&year=" + enc(id.year), null);
+                results = withYear == null ? null : withYear.optJSONArray("results");
+            }
+            if (results == null || results.length() == 0) {
+                JSONObject search = getJson("https://api.themoviedb.org/3/search/" + kind
+                        + "?api_key=" + enc(tmdbKey) + "&query=" + enc(id.title), null);
+                results = search == null ? null : search.optJSONArray("results");
+            }
+            if ((results == null || results.length() == 0) && !id.series) {
+                JSONObject tvSearch = getJson("https://api.themoviedb.org/3/search/tv?api_key="
+                        + enc(tmdbKey) + "&query=" + enc(id.title), null);
+                JSONArray tvResults = tvSearch == null ? null : tvSearch.optJSONArray("results");
+                if (tvResults != null && tvResults.length() > 0) {
+                    id.series = true;
+                    results = tvResults;
+                    kind = "tv";
+                }
+            }
+
+            if (results == null || results.length() == 0) return;
+
+            JSONObject top = results.optJSONObject(0);
+            if (top == null) return;
+
+            id.tmdbId = top.optInt("id", 0);
+            String resolvedTitle = top.optString(id.series ? "name" : "title", "");
+            if (!resolvedTitle.isEmpty()) id.title = resolvedTitle;
+            String date = top.optString(id.series ? "first_air_date" : "release_date", "");
+            if (date.length() >= 4) id.year = date.substring(0, 4);
+
+            if (id.tmdbId > 0) {
+                JSONObject external = getJson("https://api.themoviedb.org/3/" + kind + "/"
+                        + id.tmdbId + "/external_ids?api_key=" + enc(tmdbKey), null);
+                if (external != null) {
+                    String imdb = external.optString("imdb_id", "");
+                    if (!imdb.isEmpty() && !"null".equals(imdb)) {
+                        if (id.series) id.parentImdbId = imdb;
+                        else id.imdbId = imdb;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "TMDB identification failed", e);
+        }
+    }
+
+    /**
+     * Free no-key fallback via Stremio Cinemeta so Stremio addons, Wyzie, and SubDL IMDb lookups
+     * still work when no TMDB key has been configured.
+     */
+    private static void resolveFromCinemeta(Identity id) {
+        try {
+            String querySegment = URLEncoder.encode(id.title.trim(), "UTF-8").replace("+", "%20");
+            String kind = id.series ? "series" : "movie";
+            JSONObject best = findBestCinemetaMatch(kind, querySegment, id);
+            if (best == null && !id.series && id.season == null && id.episode == null) {
+                JSONObject tvBest = findBestCinemetaMatch("series", querySegment, id);
+                if (tvBest != null) {
+                    best = tvBest;
+                    id.series = true;
+                }
+            }
+            if (best == null) return;
+
+            String imdb = first(best, "imdb_id", "id");
+            if (imdb == null || !imdb.matches("(?i)tt\\d{5,12}")) return;
+
+            if (id.series) id.parentImdbId = imdb;
+            else id.imdbId = imdb;
+
+            String name = first(best, "name");
+            if (name != null) id.title = name;
+            String releaseInfo = first(best, "releaseInfo");
+            if (id.year == null && releaseInfo != null) {
+                Matcher ym = Pattern.compile("((?:19|20)\\d{2})").matcher(releaseInfo);
+                if (ym.find()) id.year = ym.group(1);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Cinemeta identification failed", e);
+        }
+    }
+
+    private static JSONObject findBestCinemetaMatch(String kind, String querySegment, Identity id)
+            throws Exception {
+        JSONObject json = getJson(
+                CINEMETA_BASE + "/catalog/" + kind + "/top/search=" + querySegment + ".json", null);
+        JSONArray metas = json == null ? null : json.optJSONArray("metas");
+        if (metas == null || metas.length() == 0) return null;
+
+        String targetTitle = normalizeForMatch(id.title);
+        int wantedYear = parseYearInt(id.year);
+        JSONObject best = null;
+        int bestScore = Integer.MIN_VALUE;
+
+        for (int i = 0; i < Math.min(metas.length(), 10); i++) {
+            JSONObject meta = metas.optJSONObject(i);
+            if (meta == null) continue;
+            String imdb = first(meta, "imdb_id", "id");
+            if (imdb == null || !imdb.matches("(?i)tt\\d{5,12}")) continue;
+
+            String candidateTitle = normalizeForMatch(meta.optString("name", ""));
+            if (candidateTitle.isEmpty()) continue;
+
+            int score = 0;
+            if (candidateTitle.equals(targetTitle)) {
+                score += 100;
+            } else if (candidateTitle.contains(targetTitle) || targetTitle.contains(candidateTitle)) {
+                score += 45;
+            } else {
+                score += Math.round((float) (tokenOverlap(candidateTitle, targetTitle) * 40.0));
+            }
+
+            if (wantedYear > 0) {
+                int candidateYear = parseYearInt(meta.optString("releaseInfo", ""));
+                if (candidateYear == wantedYear) {
+                    score += 35;
+                } else if (candidateYear > 0 && Math.abs(candidateYear - wantedYear) == 1) {
+                    score += 20;
+                } else if (candidateYear > 0) {
+                    score -= 35;
+                }
+            }
+
+            if (i == 0) score += 5;
+            if (score > bestScore) {
+                bestScore = score;
+                best = meta;
+            }
+        }
+        return bestScore >= 40 ? best : null;
     }
 
     static SearchResponse search(Context context, Identity id, String language) {
@@ -258,6 +376,8 @@ final class SubtitleNetwork {
         SharedPreferences prefs = prefs(context);
 
         String osKey = value(prefs, OPENSUBTITLES_KEY);
+        String osUser = value(prefs, OPENSUBTITLES_USER);
+        String osPass = value(prefs, OPENSUBTITLES_PASSWORD);
         if (osKey != null) {
             try {
                 response.results.addAll(searchOpenSubtitles(id, language, osKey));
@@ -265,6 +385,8 @@ final class SubtitleNetwork {
                 Log.w(TAG, "OpenSubtitles search failed", e);
                 response.errors.add("OpenSubtitles: " + shortError(e));
             }
+        } else if (osUser != null || osPass != null) {
+            response.errors.add("OpenSubtitles: API key missing. Create one at opensubtitles.com (Profile -> API Consumers); username/password alone cannot be used.");
         }
 
         String subdlKey = value(prefs, SUBDL_KEY);
@@ -320,8 +442,11 @@ final class SubtitleNetwork {
             if (id.tmdbId > 0) {
                 attempts.add("tmdb_id=" + id.tmdbId + "&languages=" + enc(lang));
             }
-            attempts.add("query=" + enc(id.title) + "&languages=" + enc(lang) + "&type=movie"
-                    + (id.year == null ? "" : "&year=" + enc(id.year)));
+            if (id.year != null) {
+                attempts.add("query=" + enc(id.title) + "&languages=" + enc(lang) + "&type=movie"
+                        + "&year=" + enc(id.year));
+            }
+            attempts.add("query=" + enc(id.title) + "&languages=" + enc(lang) + "&type=movie");
         } else {
             String parent = id.parentImdbId;
             if (parent != null && id.season != null && id.episode != null) {
@@ -339,8 +464,16 @@ final class SubtitleNetwork {
         }
 
         for (String params : attempts) {
-            JSONObject json = getJsonStrict(OPENSUBTITLES_API + "/subtitles?" + params,
-                    headers("Api-Key", key, "User-Agent", OPENSUBTITLES_USER_AGENT));
+            HttpResponse resp = requestResponse(OPENSUBTITLES_API + "/subtitles?" + params, "GET", null,
+                    headers("Api-Key", key, "User-Agent", OPENSUBTITLES_USER_AGENT), MAX_JSON_BYTES);
+            if (!resp.isSuccessful()) {
+                if (resp.code == 401 || resp.code == 403) {
+                    throw new IOException("HTTP " + resp.code + " " + responseMessage(resp.body)
+                            + " (check your opensubtitles.com API Consumer key, not your password)");
+                }
+                throw new IOException("HTTP " + resp.code + " " + responseMessage(resp.body));
+            }
+            JSONObject json = resp.json();
             JSONArray data = json == null ? null : json.optJSONArray("data");
             if (data == null) continue;
             for (int i = 0; i < data.length(); i++) {
@@ -381,7 +514,6 @@ final class SubtitleNetwork {
                     + "&type=" + (id.series ? "tv" : "movie");
             if (id.series && id.season != null) byTmdb += "&season_number=" + id.season;
             if (id.series && id.episode != null) byTmdb += "&episode_number=" + id.episode;
-            if (!id.series && id.year != null) byTmdb += "&year=" + enc(id.year);
             attempts.add(byTmdb);
         }
 
@@ -391,22 +523,34 @@ final class SubtitleNetwork {
                     + "&type=" + (id.series ? "tv" : "movie");
             if (id.series && id.season != null) byImdb += "&season_number=" + id.season;
             if (id.series && id.episode != null) byImdb += "&episode_number=" + id.episode;
-            if (!id.series && id.year != null) byImdb += "&year=" + enc(id.year);
             attempts.add(byImdb);
         }
 
         String byName = base + "&film_name=" + enc(id.title);
         if (id.series) {
-            byName += "&type=tv";
-            if (id.season != null) byName += "&season_number=" + id.season;
-            if (id.episode != null) byName += "&episode_number=" + id.episode;
-        } else if (id.year != null) {
-            byName += "&type=movie&year=" + enc(id.year);
+            String seriesQuery = byName + "&type=tv"
+                    + (id.season == null ? "" : "&season_number=" + id.season)
+                    + (id.episode == null ? "" : "&episode_number=" + id.episode);
+            attempts.add(seriesQuery);
+        } else {
+            if (id.year != null) {
+                attempts.add(byName + "&type=movie&year=" + enc(id.year));
+            }
+            // Retry without year so +/-1 release year mismatches (e.g. festival vs theatrical) still match.
+            attempts.add(byName + "&type=movie");
         }
-        attempts.add(byName);
 
+        String lastApiError = null;
         for (String url : attempts) {
             JSONObject json = getJsonStrict(url, null);
+            if (json != null && json.has("status") && !json.optBoolean("status", true)) {
+                String msg = first(json, "message", "error");
+                if (msg != null && !msg.toLowerCase(Locale.ROOT).contains("not found")
+                        && !msg.toLowerCase(Locale.ROOT).contains("can't find")) {
+                    lastApiError = msg;
+                }
+                continue;
+            }
             JSONArray rows = json == null ? null : json.optJSONArray("subtitles");
             if (rows == null || rows.length() == 0) continue;
 
@@ -428,6 +572,10 @@ final class SubtitleNetwork {
                 out.add(result);
             }
             if (!out.isEmpty()) return out;
+        }
+
+        if (lastApiError != null) {
+            throw new IOException(lastApiError);
         }
         return new ArrayList<>();
     }
@@ -521,6 +669,168 @@ final class SubtitleNetwork {
         return out;
     }
 
+    static String testAllSettings(String tmdbKey, String osKey, String osUser,
+                                  String osPassword, String subdlKey, String wyzieKey,
+                                  String addonsText) {
+        StringBuilder report = new StringBuilder();
+        String tmdb = trimToNull(tmdbKey);
+        String osApi = trimToNull(osKey);
+        String user = trimToNull(osUser);
+        String pass = trimToNull(osPassword);
+        String subdl = trimToNull(subdlKey);
+        String wyzie = trimToNull(wyzieKey);
+
+        // 1. TMDB
+        if (tmdb == null) {
+            report.append("• TMDB API key: Not set (optional; Stremio Cinemeta fallback is active)\n\n");
+        } else {
+            try {
+                HttpResponse r = requestResponse(
+                        "https://api.themoviedb.org/3/configuration?api_key=" + enc(tmdb),
+                        "GET", null, null, MAX_JSON_BYTES);
+                if (r.isSuccessful()) {
+                    report.append("• TMDB API key: Valid\n\n");
+                } else {
+                    report.append("• TMDB API key: Rejected (HTTP ").append(r.code).append(")\n\n");
+                }
+            } catch (Exception e) {
+                report.append("• TMDB API key: Network error (").append(shortError(e)).append(")\n\n");
+            }
+        }
+
+        // 2. OpenSubtitles API key & optional account login
+        boolean osKeyValid = false;
+        if (osApi == null) {
+            if (user != null || pass != null) {
+                report.append("• OpenSubtitles API key: MISSING! Get a free consumer key at opensubtitles.com -> My Account -> API Consumers (username/password alone cannot access the API).\n\n");
+            } else {
+                report.append("• OpenSubtitles API key: Not set (Stremio OpenSubtitles addon works without a key)\n\n");
+            }
+        } else {
+            try {
+                HttpResponse r = requestResponse(
+                        OPENSUBTITLES_API + "/infos/formats",
+                        "GET",
+                        null,
+                        headers("Api-Key", osApi, "User-Agent", OPENSUBTITLES_USER_AGENT),
+                        MAX_JSON_BYTES
+                );
+                if (r.isSuccessful()) {
+                    osKeyValid = true;
+                    report.append("• OpenSubtitles API key: Valid\n\n");
+                } else if (r.code == 401 || r.code == 403) {
+                    report.append("• OpenSubtitles API key: Rejected (HTTP ").append(r.code)
+                            .append(" ").append(responseMessage(r.body))
+                            .append("). Make sure you pasted the API Consumer key from opensubtitles.com (usually 32 chars), not your password or an .org key.\n\n");
+                } else {
+                    report.append("• OpenSubtitles API key: HTTP ").append(r.code).append(" ")
+                            .append(responseMessage(r.body)).append("\n\n");
+                }
+            } catch (Exception e) {
+                report.append("• OpenSubtitles API key: Network error (").append(shortError(e)).append(")\n\n");
+            }
+        }
+
+        if (user == null && pass == null) {
+            report.append("• OpenSubtitles account: Not set (optional, 5 downloads/day anonymous)\n\n");
+        } else if (user == null || pass == null) {
+            report.append("• OpenSubtitles account: Enter BOTH username and password\n\n");
+        } else if (osApi == null || !osKeyValid) {
+            report.append("• OpenSubtitles account: Cannot test login until OpenSubtitles API key above is valid\n\n");
+        } else {
+            try {
+                JSONObject payload = new JSONObject();
+                payload.put("username", user);
+                payload.put("password", pass);
+                HttpResponse r = requestResponse(
+                        OPENSUBTITLES_API + "/login",
+                        "POST",
+                        payload.toString().getBytes(StandardCharsets.UTF_8),
+                        headers("Api-Key", osApi,
+                                "Content-Type", "application/json",
+                                "User-Agent", OPENSUBTITLES_USER_AGENT),
+                        MAX_JSON_BYTES
+                );
+                JSONObject json = r.isSuccessful() ? r.json() : null;
+                String token = json == null ? "" : json.optString("token", "").trim();
+                if (r.isSuccessful() && !token.isEmpty()) {
+                    report.append("• OpenSubtitles account: Signed in OK (20 downloads/day)\n\n");
+                } else if (r.code == 401) {
+                    report.append("• OpenSubtitles account: Wrong username or password (must be an opensubtitles.com account, not .org)\n\n");
+                } else {
+                    report.append("• OpenSubtitles account: Login failed (HTTP ").append(r.code)
+                            .append(" ").append(responseMessage(r.body)).append(")\n\n");
+                }
+            } catch (Exception e) {
+                report.append("• OpenSubtitles account: Network error (").append(shortError(e)).append(")\n\n");
+            }
+        }
+
+        // 3. SubDL
+        if (subdl == null) {
+            report.append("• SubDL API key: Not set\n\n");
+        } else {
+            try {
+                HttpResponse r = requestResponse(
+                        "https://api.subdl.com/api/v1/subtitles?api_key=" + enc(subdl)
+                                + "&film_name=Inception&languages=EN",
+                        "GET", null, null, MAX_JSON_BYTES);
+                JSONObject json = r.json();
+                if (r.isSuccessful() && json != null && json.optBoolean("status", false)) {
+                    report.append("• SubDL API key: Valid\n\n");
+                } else {
+                    report.append("• SubDL API key: Rejected (HTTP ").append(r.code)
+                            .append(" ").append(responseMessage(r.body)).append(")\n\n");
+                }
+            } catch (Exception e) {
+                report.append("• SubDL API key: Network error (").append(shortError(e)).append(")\n\n");
+            }
+        }
+
+        // 4. Wyzie
+        if (wyzie == null) {
+            report.append("• Wyzie API key: Not set\n\n");
+        } else {
+            try {
+                HttpResponse r = requestResponse(
+                        "https://sub.wyzie.io/search?id=tt1375666&key=" + enc(wyzie),
+                        "GET", null, null, MAX_JSON_BYTES);
+                if (r.isSuccessful()) {
+                    report.append("• Wyzie API key: Valid\n\n");
+                } else {
+                    report.append("• Wyzie API key: Rejected (HTTP ").append(r.code).append(")\n\n");
+                }
+            } catch (Exception e) {
+                report.append("• Wyzie API key: Network error (").append(shortError(e)).append(")\n\n");
+            }
+        }
+
+        // 5. Stremio addons
+        String rawAddons = trimToNull(addonsText);
+        if (rawAddons == null) rawAddons = DEFAULT_ADDON;
+        String[] lines = rawAddons.split("[\\r\\n]+|,");
+        int addonCount = 0;
+        for (String line : lines) {
+            if (addonCount >= 5) break;
+            String base = normalizeAddon(line);
+            if (base == null) continue;
+            addonCount++;
+            try {
+                HttpResponse r = requestResponse(base + "/manifest.json", "GET", null, null, MAX_JSON_BYTES);
+                JSONObject manifest = r.isSuccessful() ? r.json() : null;
+                String name = manifest == null ? null : first(manifest, "name", "id");
+                if (name != null) {
+                    report.append("• Addon (").append(name).append("): Reachable\n");
+                } else {
+                    report.append("• Addon (").append(base).append("): HTTP ").append(r.code).append("\n");
+                }
+            } catch (Exception e) {
+                report.append("• Addon (").append(base).append("): Error (").append(shortError(e)).append(")\n");
+            }
+        }
+        return report.toString().trim();
+    }
+
     private static final class HttpResponse {
         final int code;
         final byte[] body;
@@ -557,7 +867,6 @@ final class SubtitleNetwork {
                 throw new IOException("OpenSubtitles did not provide a file ID.");
             }
 
-            // Username & password are optional: anonymous keys get 5 downloads/day, signed-in gets 20/day.
             String token = openSubtitlesToken(preferences, apiKey);
             JSONObject payload = new JSONObject();
             try {
@@ -640,6 +949,7 @@ final class SubtitleNetwork {
         }
 
         if (user.equals(cachedOpenSubtitlesUser)
+                && apiKey.equals(cachedOpenSubtitlesApiKey)
                 && openSubtitlesLoginFailedAt != 0
                 && now - openSubtitlesLoginFailedAt < OPENSUBTITLES_REFUSED_PAUSE_MS) {
             return null;
@@ -666,7 +976,8 @@ final class SubtitleNetwork {
             cachedOpenSubtitlesApiKey = apiKey;
 
             if (token.isEmpty()) {
-                Log.w(TAG, "OpenSubtitles login failed -> HTTP " + response.code);
+                lastOpenSubtitlesLoginError = "HTTP " + response.code + " " + responseMessage(response.body);
+                Log.w(TAG, "OpenSubtitles login failed -> " + lastOpenSubtitlesLoginError);
                 cachedOpenSubtitlesToken = null;
                 cachedOpenSubtitlesTokenAt = 0L;
                 openSubtitlesLoginFailedAt = now;
@@ -677,8 +988,10 @@ final class SubtitleNetwork {
             cachedOpenSubtitlesToken = token;
             cachedOpenSubtitlesTokenAt = now;
             openSubtitlesLoginFailedAt = 0L;
+            lastOpenSubtitlesLoginError = null;
             return token;
         } catch (Exception e) {
+            lastOpenSubtitlesLoginError = shortError(e);
             Log.w(TAG, "OpenSubtitles login error", e);
             return null;
         }
@@ -701,6 +1014,7 @@ final class SubtitleNetwork {
         cachedOpenSubtitlesApiKey = null;
         cachedOpenSubtitlesBase = OPENSUBTITLES_API;
         cachedOpenSubtitlesTokenAt = 0L;
+        openSubtitlesLoginFailedAt = 0L;
     }
 
     private static HttpResponse openSubtitlesDownload(String apiKey, String token, JSONObject payload)
@@ -728,6 +1042,13 @@ final class SubtitleNetwork {
             String message = "OpenSubtitles quota exhausted (HTTP 406).";
             if (reset != null && !reset.isEmpty()) message += " Resets in " + reset + ".";
             if (!detail.isEmpty() && !detail.equals(reset)) message += " " + detail;
+            String loginErr;
+            synchronized (SubtitleNetwork.class) {
+                loginErr = lastOpenSubtitlesLoginError;
+            }
+            if (loginErr != null && !loginErr.isEmpty()) {
+                message += " (OpenSubtitles account login failed: " + loginErr + ")";
+            }
             return message;
         }
         return "OpenSubtitles download failed (HTTP " + response.code + ")."
@@ -799,14 +1120,12 @@ final class SubtitleNetwork {
     private static byte[] unwrap(byte[] bytes) throws IOException {
         if (bytes == null || bytes.length < 2) return bytes;
 
-        // GZIP stream (magic 0x1F 0x8B)
         if (bytes[0] == (byte) 0x1F && bytes[1] == (byte) 0x8B) {
             try (GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
                 return readLimited(gzip, MAX_SUBTITLE_BYTES);
             }
         }
 
-        // ZIP archive (magic 0x50 0x4B)
         if (bytes.length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4B) {
             try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
                 ZipEntry entry;
@@ -869,6 +1188,38 @@ final class SubtitleNetwork {
             else id.imdbId = imdb.group(1);
         }
         return id;
+    }
+
+    private static String normalizeForMatch(String text) {
+        if (text == null) return "";
+        return text.toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+
+    private static double tokenOverlap(String candidate, String target) {
+        String[] targetTokens = target.split(" ");
+        if (targetTokens.length == 0) return 0.0;
+        int matched = 0;
+        int total = 0;
+        for (String word : targetTokens) {
+            if (word.length() <= 1) continue;
+            total++;
+            if (candidate.contains(word)) matched++;
+        }
+        return total == 0 ? 0.0 : (double) matched / total;
+    }
+
+    private static int parseYearInt(String text) {
+        if (text == null) return 0;
+        Matcher m = Pattern.compile("((?:19|20)\\d{2})").matcher(text);
+        if (!m.find()) return 0;
+        try {
+            return Integer.parseInt(m.group(1));
+        } catch (Exception ignored) {
+            return 0;
+        }
     }
 
     private static String openSubtitlesLang(String language) {
@@ -943,9 +1294,14 @@ final class SubtitleNetwork {
         return imdb != null && imdb.toLowerCase(Locale.ROOT).startsWith("tt") ? imdb : "tt" + imdb;
     }
 
+    private static String trimToNull(String value) {
+        if (value == null) return null;
+        String t = value.trim();
+        return t.isEmpty() ? null : t;
+    }
+
     private static String value(SharedPreferences p, String key) {
-        String s = p.getString(key, null);
-        return s == null || s.trim().isEmpty() ? null : s.trim();
+        return trimToNull(p.getString(key, null));
     }
 
     static SharedPreferences prefs(Context context) {
