@@ -1,12 +1,11 @@
-
 package app.template.patches.example
 
 import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.addInstructionsAtControlFlowLabel
 import app.template.patches.shared.Constants.COMPATIBILITY_EXAMPLE
 
-object PlayerActivityOnCreateFingerprint : Fingerprint(
+private object RemoveRotationCreateFingerprint : Fingerprint(
     definingClass = "Lcom/brouken/player/PlayerActivity;",
     name = "onCreate",
     returnType = "V",
@@ -20,16 +19,15 @@ val removeRotationButtonPatch = patch(
     default = false
 ) {
     compatibleWith(COMPATIBILITY_EXAMPLE)
-
     extendWith("extensions/extension.mpe")
 
     execute {
-        PlayerActivityOnCreateFingerprint.method.addInstructions(
-            0,
+        val method = RemoveRotationCreateFingerprint.method
+        method.addInstructionsAtControlFlowLabel(
+            method.instructions.lastIndex,
             """
                 invoke-static {p0}, Lapp/template/extension/extension/RemoveRotationButton;->hideRotationButton(Landroid/app/Activity;)V
             """
         )
     }
 }
-
