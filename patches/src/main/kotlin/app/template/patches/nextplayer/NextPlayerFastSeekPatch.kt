@@ -5,6 +5,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.methodCall
+import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.getFreeRegisterProvider
@@ -17,7 +18,7 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 val COMPATIBILITY_NEXT_PLAYER = Compatibility(
     name = "Next Player",
     packageName = "dev.anilbeesetti.nextplayer",
-    targets = listOf(),
+    targets = listOf(AppTarget(version = null)),
 )
 
 private val exoPlayerBuildFingerprint = Fingerprint(
