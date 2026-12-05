@@ -1,19 +1,19 @@
 package app.template.patches.nextplayer
 
 import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.patch
-import app.morphe.patcher.util.getFreeRegisterProvider
+import app.morphe.patcher.string
 import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.instruction.WideLiteralInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
 val COMPATIBILITY_NEXT_PLAYER = Compatibility(
     name = "Next Player",
@@ -21,88 +21,72 @@ val COMPATIBILITY_NEXT_PLAYER = Compatibility(
     targets = listOf(AppTarget(version = null)),
 )
 
-private val exoPlayerBuildFingerprint = Fingerprint(
+private object SeekParametersResolveFingerprint : Fingerprint(
+    returnType = "J",
+    parameters = listOf("J", "J", "J"),
     filters = listOf(
-        methodCall(
-            definingClass = "Landroidx/media3/exoplayer/ExoPlayer\$Builder;",
-            name = "build",
-        ),
+        methodCall(definingClass = "Ljava/lang/Math;", name = "abs"),
+        methodCall(definingClass = "Ljava/lang/Math;", name = "abs"),
     ),
 )
 
-private val loadControlBuildFingerprint = Fingerprint(
+private object SeekParametersClinitFingerprint : Fingerprint(
+    classFingerprint = SeekParametersResolveFingerprint,
+    name = "<clinit>",
+    returnType = "V",
+    parameters = emptyList(),
+)
+
+private object DefaultLoadControlInitFingerprint : Fingerprint(
+    name = "<init>",
+    returnType = "V",
+    parameters = emptyList(),
     filters = listOf(
-        methodCall(
-            definingClass = "Landroidx/media3/exoplayer/DefaultLoadControl\$Builder;",
-            name = "build",
-        ),
+        string("backBufferDurationMs"),
+        string("bufferForPlaybackMs"),
     ),
 )
 
 @Suppress("unused")
 val nextPlayerFastSeekPatch = patch(
     name = "Fast Seek (Closest Sync)",
-    description = "Forces Media3 keyframe seeking (CLOSEST_SYNC) in Next Player to prevent loading circles while scrubbing.",
+    description = "Sets Media3 SeekParameters.DEFAULT to CLOSEST_SYNC in Next Player so scrubbing snaps to keyframes without loading circles.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_NEXT_PLAYER)
 
     execute {
-        val method = exoPlayerBuildFingerprint.method
-        val buildIndex = method.instructions.indexOfFirst { instruction ->
-            if (instruction.opcode != Opcode.INVOKE_VIRTUAL) return@indexOfFirst false
-            val methodRef = (instruction as? ReferenceInstruction)?.reference as? MethodReference
-                ?: return@indexOfFirst false
-            methodRef.definingClass == "Landroidx/media3/exoplayer/ExoPlayer\$Builder;" &&
-                methodRef.getName() == "build"
-        }
+        val method = SeekParametersClinitFingerprint.method
+        val sputIndices = method.instructions.withIndex()
+            .filter { it.value.opcode == Opcode.SPUT_OBJECT }
+            .map { it.index }
 
-        val moveResultIndex = buildIndex + 1
-        val playerRegister = (method.getInstruction(moveResultIndex) as OneRegisterInstruction).registerA
-        val seekParamRegister = method
-            .getFreeRegisterProvider(moveResultIndex + 1, 1, listOf(playerRegister))
-            .getFreeRegister4Bit()
+        val firstSput = sputIndices.first()
+        val lastSput = sputIndices.last()
 
-        method.addInstructions(
-            moveResultIndex + 1,
-            """
-                sget-object v$seekParamRegister, Landroidx/media3/exoplayer/SeekParameters;->CLOSEST_SYNC:Landroidx/media3/exoplayer/SeekParameters;
-                invoke-interface { v$playerRegister, v$seekParamRegister }, Landroidx/media3/exoplayer/ExoPlayer;->setSeekParameters(Landroidx/media3/exoplayer/SeekParameters;)V
-            """.trimIndent(),
-        )
+        val closestSyncReg = (method.getInstruction(firstSput) as OneRegisterInstruction).registerA
+        val defaultField = (method.getInstruction(lastSput) as ReferenceInstruction).reference as FieldReference
+
+        method.replaceInstruction(lastSput, "sput-object v$closestSyncReg, $defaultField")
     }
 }
 
 @Suppress("unused")
 val nextPlayerBackBufferPatch = patch(
     name = "Back Buffer (30s)",
-    description = "Keeps 30 seconds of played video in memory so scrubbing backward does not re-buffer.",
+    description = "Changes Media3 DefaultLoadControl backBufferDurationMs from 0ms to 30,000ms so backward scrubbing is instant.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_NEXT_PLAYER)
 
     execute {
-        val method = loadControlBuildFingerprint.method
-        val buildIndex = method.instructions.indexOfFirst { instruction ->
-            if (instruction.opcode != Opcode.INVOKE_VIRTUAL) return@indexOfFirst false
-            val methodRef = (instruction as? ReferenceInstruction)?.reference as? MethodReference
-                ?: return@indexOfFirst false
-            methodRef.definingClass == "Landroidx/media3/exoplayer/DefaultLoadControl\$Builder;" &&
-                methodRef.getName() == "build"
+        val method = DefaultLoadControlInitFingerprint.method
+        val zeroIndex = method.instructions.indexOfFirst { instruction ->
+            instruction.opcode == Opcode.CONST_WIDE_16 &&
+                (instruction as? WideLiteralInstruction)?.wideLiteral == 0L
         }
 
-        val builderRegister = (method.getInstruction(buildIndex) as FiveRegisterInstruction).registerC
-        val freeRegs = method.getFreeRegisterProvider(buildIndex, 2, listOf(builderRegister))
-        val durationReg = freeRegs.getFreeRegister4Bit()
-        val retainReg = freeRegs.getFreeRegister4Bit()
-
-        method.addInstructions(
-            buildIndex,
-            """
-                const v$durationReg, 0x7530
-                const/4 v$retainReg, 0x1
-                invoke-virtual { v$builderRegister, v$durationReg, v$retainReg }, Landroidx/media3/exoplayer/DefaultLoadControl${'$'}Builder;->setBackBuffer(IZ)Landroidx/media3/exoplayer/DefaultLoadControl${'$'}Builder;
-            """.trimIndent(),
-        )
+        val reg = (method.getInstruction(zeroIndex) as OneRegisterInstruction).registerA
+        method.replaceInstruction(zeroIndex, "const-wide/32 v$reg, 0x7530")
     }
 }
