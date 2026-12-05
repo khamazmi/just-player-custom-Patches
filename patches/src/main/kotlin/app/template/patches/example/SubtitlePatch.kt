@@ -65,11 +65,11 @@ private object PlayerInitializeMediaItemBuildFingerprint : Fingerprint(
         ),
         methodCall(
             parameters = listOf("Ljava/util/List;"),
-            location = InstructionLocation.MatchAfterWithin(6)
+            location = InstructionLocation.MatchAfterWithin(15)
         ),
         methodCall(
             parameters = emptyList(),
-            location = InstructionLocation.MatchAfterWithin(15)
+            location = InstructionLocation.MatchAfterWithin(50)
         )
     )
 )
@@ -206,7 +206,7 @@ val subtitlePatch = patch(
             .removePrefix("L")
             .removeSuffix(";")
             .replace('/', '.')
-        val runtimeConfig = "$subtitleUtilsDotName|${buildSubtitleMethod.name}|${setSubConfigsRef.name}"
+        val runtimeConfig = "$subtitleUtilsDotName|${buildSubtitleMethod.getName()}|${setSubConfigsRef.getName()}"
 
         // Expose obfuscated Prefs members cleanly without hardcoded field/method names.
         prefsClass.addPatchInterface(PREFS_BRIDGE, "patch_getMediaUri", mediaUriField)
