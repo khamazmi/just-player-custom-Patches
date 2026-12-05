@@ -3,6 +3,12 @@ name: Release
 on:
   workflow_dispatch:
   push:
+    tags-ignore:
+      - '*'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -33,6 +39,20 @@ jobs:
 
       - name: Install dependencies
         run: npm install
+
+      - name: Clean up incomplete semantic-release tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REMOTE_URL="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch --tags --force "${REMOTE_URL}" "+refs/notes/*:refs/notes/*"
+          for tag in $(git tag -l 'v*'); do
+            if ! git rev-parse --verify --quiet "refs/notes/semantic-release-${tag}" >/dev/null; then
+              echo "Removing incomplete tag without semantic-release note: ${tag}"
+              git tag -d "${tag}" || true
+              git push "${REMOTE_URL}" ":refs/tags/${tag}" || true
+            fi
+          done
 
       # Semantic release runs its own Gradle build command.
       # Only dev and main branch will generate a release as specified by .releaserc
