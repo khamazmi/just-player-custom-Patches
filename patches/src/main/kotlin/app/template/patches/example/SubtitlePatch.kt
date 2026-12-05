@@ -70,7 +70,6 @@ private object PlayerReleaseFingerprint : Fingerprint(
 private object PlayerUpdateSubtitleStyleFingerprint : Fingerprint(
     definingClass = "Lcom/brouken/player/PlayerActivity;",
     returnType = "V",
-    parameters = listOf("Landroid/content/Context;"),
     filters = listOf(
         string("captioning"),
         methodCall(
