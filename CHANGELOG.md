@@ -1,3 +1,9 @@
+## [1.0.0-dev.41](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.40...v1.0.0-dev.41) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Remove parameter from PlayerUpdateSubtitleStyleFingerprint ([f520bf1](https://github.com/khamazmi/just-player-custom-patches/commit/f520bf15b4de06d8093996a3a4d321736dfc62c4))
+
 ## [1.0.0-dev.40](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.39...v1.0.0-dev.40) (2026-12-05)
 
 ### 🐛 Bug Fixes
