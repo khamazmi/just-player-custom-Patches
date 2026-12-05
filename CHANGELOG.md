@@ -2,6 +2,14 @@
 
 ### 🐛 Bug Fixes
 
+* Enhance release workflow with concurrency and tag filtering ([e571da1](https://github.com/khamazmi/just-player-custom-patches/commit/e571da1137d9f1dec718bdea3e2094aa05eab1d3))
+* Refactor SubtitlePatch for improved subtitle handling ([5e09e16](https://github.com/khamazmi/just-player-custom-patches/commit/5e09e162f4173be30888e480a366d7db78273477))
+* Update release workflow to include branch filtering ([0905bf2](https://github.com/khamazmi/just-player-custom-patches/commit/0905bf263621824f112fd0452309ad910e903a3b))
+
+## [1.0.0-dev.43](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.42...v1.0.0-dev.43) (2026-12-05)
+
+### 🐛 Bug Fixes
+
 * Refactor SubtitlePatch for improved subtitle handling ([5e09e16](https://github.com/khamazmi/just-player-custom-patches/commit/5e09e162f4173be30888e480a366d7db78273477))
 
 ## [1.0.0-dev.42](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.41...v1.0.0-dev.42) (2026-12-05)
