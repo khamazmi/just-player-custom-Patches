@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.ProgressDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
@@ -16,10 +17,13 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.text.InputType;
+import android.text.method.HideReturnsTransformationMethod;
+import android.text.method.PasswordTransformationMethod;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
@@ -644,21 +648,65 @@ public final class SubtitlePatch {
     private static void showApiSettings(Activity activity) {
         SharedPreferences prefs = SubtitleNetwork.prefs(activity);
         LinearLayout layout = vertical(activity);
-        EditText tmdb = addSettingField(activity, layout, "TMDB API key",
-                prefs.getString(SubtitleNetwork.TMDB_KEY, ""), true);
-        EditText opens = addSettingField(activity, layout, "OpenSubtitles API key",
+
+        CheckBox showSecrets = new CheckBox(activity);
+        showSecrets.setText("Show API keys and password");
+        showSecrets.setChecked(false);
+        showSecrets.setPadding(0, dp(activity, 2), 0, dp(activity, 6));
+        layout.addView(showSecrets);
+
+        EditText opens = addSettingField(activity, layout,
+                "OpenSubtitles API key",
+                "Free from opensubtitles.com -> My Account -> API Consumers (not your password)",
+                "32-char API Consumer key",
                 prefs.getString(SubtitleNetwork.OPENSUBTITLES_KEY, ""), true);
-        EditText osUser = addSettingField(activity, layout, "OpenSubtitles username (optional)",
+
+        EditText osUser = addSettingField(activity, layout,
+                "OpenSubtitles username (optional)",
+                "Optional opensubtitles.com account for 20 downloads/day (still requires API key above)",
+                "opensubtitles.com username",
                 prefs.getString(SubtitleNetwork.OPENSUBTITLES_USER, ""), false);
-        EditText osPassword = addSettingField(activity, layout, "OpenSubtitles password (optional)",
+
+        EditText osPassword = addSettingField(activity, layout,
+                "OpenSubtitles password (optional)",
+                null,
+                "opensubtitles.com password",
                 prefs.getString(SubtitleNetwork.OPENSUBTITLES_PASSWORD, ""), true);
-        EditText subdl = addSettingField(activity, layout, "SubDL API key",
+
+        EditText tmdb = addSettingField(activity, layout,
+                "TMDB API key (optional)",
+                "Free from themoviedb.org -> Settings -> API (improves matching; Cinemeta works without a key)",
+                "TMDB API key (v3 auth)",
+                prefs.getString(SubtitleNetwork.TMDB_KEY, ""), true);
+
+        EditText subdl = addSettingField(activity, layout,
+                "SubDL API key",
+                "Free from subdl.com/panel/api",
+                "SubDL API key",
                 prefs.getString(SubtitleNetwork.SUBDL_KEY, ""), true);
-        EditText wyzie = addSettingField(activity, layout, "Wyzie API key",
+
+        EditText wyzie = addSettingField(activity, layout,
+                "Wyzie API key",
+                "Free from sub.wyzie.io/redeem",
+                "Wyzie API key",
                 prefs.getString(SubtitleNetwork.WYZIE_KEY, ""), true);
 
+        final EditText[] secretInputs = {opens, osPassword, tmdb, subdl, wyzie};
+        showSecrets.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            for (EditText field : secretInputs) {
+                int selStart = field.getSelectionStart();
+                int selEnd = field.getSelectionEnd();
+                field.setTransformationMethod(isChecked
+                        ? HideReturnsTransformationMethod.getInstance()
+                        : PasswordTransformationMethod.getInstance());
+                if (selStart >= 0 && selEnd >= selStart) {
+                    field.setSelection(selStart, selEnd);
+                }
+            }
+        });
+
         TextView addonLabel = new TextView(activity);
-        addonLabel.setText("Stremio addon URLs (one per line, maximum 5). A default OpenSubtitles addon is used when empty.");
+        addonLabel.setText("Stremio addon URLs (one per line, max 5). Default OpenSubtitles addon needs no API key:");
         addonLabel.setPadding(0, dp(activity, 10), 0, dp(activity, 4));
         layout.addView(addonLabel);
         EditText addons = new EditText(activity);
@@ -666,12 +714,13 @@ public final class SubtitlePatch {
         addons.setMaxLines(5);
         addons.setGravity(Gravity.TOP | Gravity.START);
         addons.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        addons.setText(prefs.getString(SubtitleNetwork.ADDONS, "https://opensubtitles-v3.strem.io"));
+        addons.setText(prefs.getString(SubtitleNetwork.ADDONS, SubtitleNetwork.DEFAULT_ADDON));
         layout.addView(addons);
 
-        dialogBuilder(activity)
+        AlertDialog dialog = dialogBuilder(activity)
                 .setTitle("Subtitle providers and API keys")
                 .setView(wrapScroll(activity, layout))
+                .setNeutralButton("Test keys", null)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Save", (d, w) -> {
                     SharedPreferences.Editor e = prefs.edit();
@@ -683,22 +732,62 @@ public final class SubtitlePatch {
                     putOrRemove(e, SubtitleNetwork.WYZIE_KEY, wyzie.getText().toString());
                     putOrRemove(e, SubtitleNetwork.ADDONS, addons.getText().toString());
                     e.apply();
+                    SubtitleNetwork.resetOpenSubtitlesSession();
                     toast(activity, "Subtitle provider settings saved");
-                }).show();
+                })
+                .create();
+        dialog.show();
+
+        // Keep settings dialog open while testing the entered keys/credentials.
+        dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            final String tmdbVal = tmdb.getText().toString();
+            final String osKeyVal = opens.getText().toString();
+            final String osUserVal = osUser.getText().toString();
+            final String osPassVal = osPassword.getText().toString();
+            final String subdlVal = subdl.getText().toString();
+            final String wyzieVal = wyzie.getText().toString();
+            final String addonsVal = addons.getText().toString();
+
+            ProgressDialog progress = showProgress(activity, "Testing API keys and logins…");
+            new Thread(() -> {
+                String result = SubtitleNetwork.testAllSettings(
+                        tmdbVal, osKeyVal, osUserVal, osPassVal, subdlVal, wyzieVal, addonsVal);
+                MAIN.post(() -> {
+                    safeDismiss(progress);
+                    if (isActivityDead(activity)) return;
+                    dialogBuilder(activity)
+                            .setTitle("Provider check")
+                            .setMessage(result)
+                            .setPositiveButton("OK", null)
+                            .show();
+                });
+            }, "MorpheSubtitleKeyCheck").start();
+        });
     }
 
     private static EditText addSettingField(Activity activity, LinearLayout layout,
-                                            String label, String initial, boolean secret) {
+                                            String label, String helper, String hint,
+                                            String initial, boolean secret) {
         TextView text = new TextView(activity);
         text.setText(label);
         text.setPadding(0, dp(activity, 8), 0, 0);
         layout.addView(text);
+        if (helper != null && !helper.isEmpty()) {
+            TextView sub = new TextView(activity);
+            sub.setText(helper);
+            sub.setTextSize(12f);
+            sub.setTextColor(0xFFB0B0B0);
+            sub.setPadding(0, dp(activity, 2), 0, 0);
+            layout.addView(sub);
+        }
         EditText input = new EditText(activity);
         input.setSingleLine(true);
+        if (hint != null) input.setHint(hint);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        if (secret) {
+            input.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        }
         input.setText(initial == null ? "" : initial);
-        input.setInputType(secret
-                ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
-                : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         layout.addView(input);
         return input;
     }
@@ -1006,7 +1095,6 @@ public final class SubtitlePatch {
             if (reloadNow) {
                 Object player = getPlayerFromView(bridge.patch_getPlayerView());
                 if (player != null) {
-                    // Saves playback position/speed/audio track and releases ExoPlayer cleanly.
                     bridge.patch_releasePlayer(true);
                 }
                 updatePrefsSubtitle(activity, uri);
