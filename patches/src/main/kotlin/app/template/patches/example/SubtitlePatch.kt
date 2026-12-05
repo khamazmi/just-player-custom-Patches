@@ -13,7 +13,10 @@ import app.morphe.patcher.util.addPatchInterface
 import app.morphe.patcher.util.getReference
 import app.template.patches.shared.Constants.COMPATIBILITY_EXAMPLE
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private const val PLAYER_BRIDGE = "Lapp/template/extension/extension/SubtitlePlayerBridge;"
 private const val PREFS_BRIDGE = "Lapp/template/extension/extension/SubtitlePrefsBridge;"
@@ -48,6 +51,38 @@ private object PlayerInitializeFingerprint : Fingerprint(
             name = "getISO3Language"
         ),
         string("Authorization")
+    )
+)
+
+private object PlayerInitializeMediaItemBuildFingerprint : Fingerprint(
+    classFingerprint = PlayerInitializeFingerprint,
+    returnType = "V",
+    parameters = emptyList(),
+    filters = listOf(
+        methodCall(
+            definingClass = "Ljava/util/Collections;",
+            name = "singletonList"
+        ),
+        methodCall(
+            parameters = listOf("Ljava/util/List;"),
+            location = InstructionLocation.MatchAfterWithin(6)
+        ),
+        methodCall(
+            parameters = emptyList(),
+            location = InstructionLocation.MatchAfterWithin(15)
+        )
+    )
+)
+
+private object BuildSubtitleFingerprint : Fingerprint(
+    parameters = listOf(
+        "Landroid/content/Context;",
+        "Landroid/net/Uri;",
+        "Ljava/lang/String;",
+        "Z"
+    ),
+    filters = listOf(
+        methodCall(parameters = listOf("Landroid/net/Uri;"))
     )
 )
 
@@ -131,7 +166,7 @@ private object PrefsUriFieldsFingerprint : Fingerprint(
 @Suppress("unused")
 val subtitlePatch = patch(
     name = "Online Subtitles",
-    description = "Adds online subtitle search (OpenSubtitles, SubDL, Wyzie and Stremio addons), TMDB identification, local subtitle loading, per-video subtitle memory, delay and appearance controls.",
+    description = "Adds online subtitle search (OpenSubtitles, SubDL, Wyzie and Stremio addons), TMDB identification, local subtitle loading, per-video multi-subtitle tracks, delay and appearance controls.",
     default = false
 ) {
     compatibleWith(COMPATIBILITY_EXAMPLE)
@@ -147,10 +182,31 @@ val subtitlePatch = patch(
 
         val prefsClass = PrefsUpdateSubtitleFingerprint.classDef
         val prefsField = playerActivityClass.fields.single { it.type == prefsClass.type }
+        val apiSubsField = playerActivityClass.fields.single {
+            it.type == "Ljava/util/List;" || it.type == "Ljava/util/ArrayList;"
+        }
 
         val uriFieldsMatches = PrefsUriFieldsFingerprint.instructionMatches
         val mediaUriField = uriFieldsMatches[1].instruction.getReference<FieldReference>()!!
         val subtitleUriField = uriFieldsMatches[3].instruction.getReference<FieldReference>()!!
+
+        val mediaItemMatches = PlayerInitializeMediaItemBuildFingerprint.instructionMatches
+        val setSubConfigsRef = mediaItemMatches[1].instruction.getReference<MethodReference>()!!
+        val buildMediaItemMatch = mediaItemMatches[2]
+        val buildMediaItemIdx = buildMediaItemMatch.index
+        val buildInsn = buildMediaItemMatch.instruction
+        val builderReg = when (buildInsn) {
+            is FiveRegisterInstruction -> buildInsn.registerC
+            is RegisterRangeInstruction -> buildInsn.startRegister
+            else -> error("Unexpected MediaItem.Builder.build() instruction: ${buildInsn.opcode}")
+        }
+
+        val buildSubtitleMethod = BuildSubtitleFingerprint.method
+        val subtitleUtilsDotName = buildSubtitleMethod.definingClass
+            .removePrefix("L")
+            .removeSuffix(";")
+            .replace('/', '.')
+        val runtimeConfig = "$subtitleUtilsDotName|${buildSubtitleMethod.name}|${setSubConfigsRef.name}"
 
         // Expose obfuscated Prefs members cleanly without hardcoded field/method names.
         prefsClass.addPatchInterface(PREFS_BRIDGE, "patch_getMediaUri", mediaUriField)
@@ -162,17 +218,36 @@ val subtitlePatch = patch(
         playerActivityClass.addPatchInterface(PLAYER_BRIDGE, "patch_releasePlayer", PlayerReleaseFingerprint.method)
         playerActivityClass.addPatchInterface(PLAYER_BRIDGE, "patch_getPlayerView", playerViewField)
         playerActivityClass.addPatchInterface(PLAYER_BRIDGE, "patch_getPrefs", prefsField)
+        playerActivityClass.addPatchInterface(PLAYER_BRIDGE, "patch_getApiSubs", apiSubsField)
 
-        // Hook at index 0 so p0 is always PlayerActivity; install() posts until views exist.
+        // Configure resolved R8 names and defer decor view button attachment until onCreate finishes.
         createMatch.method.addInstructions(
             0,
             """
+                const-string t0, "$runtimeConfig"
+                invoke-static {t0}, Lapp/template/extension/extension/SubtitlePatch;->configureRuntimeMethods(Ljava/lang/String;)V
                 invoke-static {p0}, Lapp/template/extension/extension/SubtitlePatch;->install(Landroid/app/Activity;)V
             """
         )
 
-        // Restore a remembered external subtitle before the stock MediaItem is built.
-        PlayerInitializeFingerprint.method.addInstructions(
+        // Inject combined external subtitles before MediaItem.Builder.build() FIRST so buildMediaItemIdx stays exact,
+        // then hook index 0 to restore/sync per-video subtitle state before the stock player initialization runs.
+        val initializeMethod = PlayerInitializeFingerprint.method
+        val regCount = initializeMethod.implementation!!.registerCount
+        val p0Reg = regCount - 1
+        val applyCall = if (p0Reg <= 15 && builderReg <= 15) {
+            """
+                invoke-static {p0, v$builderReg}, Lapp/template/extension/extension/SubtitlePatch;->applySubtitleConfigurations(Landroid/app/Activity;Ljava/lang/Object;)V
+            """
+        } else {
+            """
+                move-object/from16 t0, p0
+                move-object/from16 t1, v$builderReg
+                invoke-static {t0, t1}, Lapp/template/extension/extension/SubtitlePatch;->applySubtitleConfigurations(Landroid/app/Activity;Ljava/lang/Object;)V
+            """
+        }
+        initializeMethod.addInstructions(buildMediaItemIdx, applyCall)
+        initializeMethod.addInstructions(
             0,
             """
                 invoke-static {p0}, Lapp/template/extension/extension/SubtitlePatch;->onInitializePlayer(Landroid/app/Activity;)V
