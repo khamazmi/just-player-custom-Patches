@@ -1,3 +1,12 @@
+## [1.0.0-dev.46](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.45...v1.0.0-dev.46) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Add AppTarget to NextPlayer compatibility targets ([f869c53](https://github.com/khamazmi/just-player-custom-patches/commit/f869c5367498b007dead0f792cc3baf170d11019))
+* Add searchAll and clearOpenSubtitlesSession methods ([0ed85a3](https://github.com/khamazmi/just-player-custom-patches/commit/0ed85a3600df090075a07a6ee5ee66abfceca01e))
+* Enhance SubtitlePatch with new fingerprints and features ([c1b0b8b](https://github.com/khamazmi/just-player-custom-patches/commit/c1b0b8bfa1f8345e415e7fb00092b8925b579c74))
+* Implement Fast Seek and Back Buffer patches for Next Player ([6b345af](https://github.com/khamazmi/just-player-custom-patches/commit/6b345af5fd998b809b1e76a33b27035eb65c7e86))
+
 ## [1.0.0-dev.45](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.44...v1.0.0-dev.45) (2026-12-05)
 
 ### 🐛 Bug Fixes

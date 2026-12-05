@@ -1,7 +1,61 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.0.0-dev.45",
+  "version": "1.0.0-dev.46",
   "patches": [
+    {
+      "name": "Back Buffer (30s)",
+      "description": "Keeps 30 seconds of played video in memory so scrubbing backward does not re-buffer.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "dev.anilbeesetti.nextplayer",
+          "name": "Next Player",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": null,
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": null,
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Fast Seek (Closest Sync)",
+      "description": "Forces Media3 keyframe seeking (CLOSEST_SYNC) in Next Player to prevent loading circles while scrubbing.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "dev.anilbeesetti.nextplayer",
+          "name": "Next Player",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": null,
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": null,
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
     {
       "name": "Hold for 2x Speed",
       "description": "Temporarily plays at 2x speed while holding the video.",
@@ -38,7 +92,7 @@
     },
     {
       "name": "Online Subtitles",
-      "description": "Adds online subtitle search (OpenSubtitles, SubDL, Wyzie and Stremio addons), TMDB identification, local subtitle loading, per-video subtitle memory, delay and appearance controls.",
+      "description": "Adds online subtitle search (OpenSubtitles, SubDL, Wyzie and Stremio addons), TMDB identification, local subtitle loading, per-video multi-subtitle tracks, delay and appearance controls.",
       "default": false,
       "category": null,
       "compatiblePackages": [
