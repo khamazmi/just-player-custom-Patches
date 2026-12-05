@@ -1,3 +1,9 @@
+## [1.0.0-dev.39](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.38...v1.0.0-dev.39) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Delete patches/src/main/kotlin/app/template/patches/example/Fingerprints.kt ([73746fa](https://github.com/khamazmi/just-player-custom-patches/commit/73746fa2ed6a1b78e0c707f2023149c82fae07a8))
+
 ## [1.0.0-dev.38](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.37...v1.0.0-dev.38) (2026-12-05)
 
 ### 🐛 Bug Fixes
