@@ -6,7 +6,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.Compatibility
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.getFreeRegisterProvider
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -39,7 +39,7 @@ private val loadControlBuildFingerprint = Fingerprint(
 )
 
 @Suppress("unused")
-val nextPlayerFastSeekPatch = bytecodePatch(
+val nextPlayerFastSeekPatch = patch(
     name = "Fast Seek (Closest Sync)",
     description = "Forces Media3 keyframe seeking (CLOSEST_SYNC) in Next Player to prevent loading circles while scrubbing.",
     default = true,
@@ -73,7 +73,7 @@ val nextPlayerFastSeekPatch = bytecodePatch(
 }
 
 @Suppress("unused")
-val nextPlayerBackBufferPatch = bytecodePatch(
+val nextPlayerBackBufferPatch = patch(
     name = "Back Buffer (30s)",
     description = "Keeps 30 seconds of played video in memory so scrubbing backward does not re-buffer.",
     default = true,
