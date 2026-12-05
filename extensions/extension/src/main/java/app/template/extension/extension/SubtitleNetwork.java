@@ -465,7 +465,10 @@ final class SubtitleNetwork {
 
         for (String params : attempts) {
             HttpResponse resp = requestResponse(OPENSUBTITLES_API + "/subtitles?" + params, "GET", null,
-                    headers("Api-Key", key, "User-Agent", OPENSUBTITLES_USER_AGENT), MAX_JSON_BYTES);
+                    headers("Accept", "application/json",
+                            "Api-Key", key,
+                            "User-Agent", OPENSUBTITLES_USER_AGENT),
+                    MAX_JSON_BYTES);
             if (!resp.isSuccessful()) {
                 if (resp.code == 401 || resp.code == 403) {
                     throw new IOException("HTTP " + resp.code + " " + responseMessage(resp.body)
@@ -712,7 +715,9 @@ final class SubtitleNetwork {
                         OPENSUBTITLES_API + "/infos/formats",
                         "GET",
                         null,
-                        headers("Api-Key", osApi, "User-Agent", OPENSUBTITLES_USER_AGENT),
+                        headers("Accept", "application/json",
+                                "Api-Key", osApi,
+                                "User-Agent", OPENSUBTITLES_USER_AGENT),
                         MAX_JSON_BYTES
                 );
                 if (r.isSuccessful()) {
@@ -746,7 +751,8 @@ final class SubtitleNetwork {
                         OPENSUBTITLES_API + "/login",
                         "POST",
                         payload.toString().getBytes(StandardCharsets.UTF_8),
-                        headers("Api-Key", osApi,
+                        headers("Accept", "application/json",
+                                "Api-Key", osApi,
                                 "Content-Type", "application/json",
                                 "User-Agent", OPENSUBTITLES_USER_AGENT),
                         MAX_JSON_BYTES
@@ -875,11 +881,29 @@ final class SubtitleNetwork {
                 throw new IOException("OpenSubtitles returned an invalid file ID.", e);
             }
 
-            HttpResponse downloadResponse = openSubtitlesDownload(apiKey, token, payload);
+            HttpResponse downloadResponse = openSubtitlesDownload(null, apiKey, token, payload);
             if (downloadResponse.code == 401 && token != null) {
                 forgetOpenSubtitlesToken();
                 token = openSubtitlesToken(preferences, apiKey);
-                downloadResponse = openSubtitlesDownload(apiKey, token, payload);
+                downloadResponse = openSubtitlesDownload(null, apiKey, token, payload);
+            }
+
+            if (downloadResponse.code >= 500) {
+                String usedBase;
+                synchronized (SubtitleNetwork.class) {
+                    usedBase = token == null ? OPENSUBTITLES_API : cachedOpenSubtitlesBase;
+                }
+                if (!OPENSUBTITLES_API.equalsIgnoreCase(usedBase)) {
+                    downloadResponse = openSubtitlesDownload(OPENSUBTITLES_API, apiKey, token, payload);
+                }
+                if (downloadResponse.code >= 500) {
+                    sleepQuietly(1200L);
+                    downloadResponse = openSubtitlesDownload(OPENSUBTITLES_API, apiKey, token, payload);
+                }
+                if (downloadResponse.code >= 500 && token != null) {
+                    sleepQuietly(400L);
+                    downloadResponse = openSubtitlesDownload(OPENSUBTITLES_API, apiKey, null, payload);
+                }
             }
 
             if (!downloadResponse.isSuccessful()) {
@@ -900,6 +924,16 @@ final class SubtitleNetwork {
                     headers("User-Agent", OPENSUBTITLES_USER_AGENT),
                     MAX_SUBTITLE_BYTES
             );
+            if (fileResponse.code >= 500 || fileResponse.code == 429) {
+                sleepQuietly(1200L);
+                fileResponse = requestResponse(
+                        link,
+                        "GET",
+                        null,
+                        headers("User-Agent", OPENSUBTITLES_USER_AGENT),
+                        MAX_SUBTITLE_BYTES
+                );
+            }
             if (!fileResponse.isSuccessful()) {
                 throw new IOException("OpenSubtitles subtitle file download failed (HTTP "
                         + fileResponse.code + "). " + responseMessage(fileResponse.body));
@@ -964,7 +998,8 @@ final class SubtitleNetwork {
                     OPENSUBTITLES_API + "/login",
                     "POST",
                     login.toString().getBytes(StandardCharsets.UTF_8),
-                    headers("Api-Key", apiKey,
+                    headers("Accept", "application/json",
+                            "Api-Key", apiKey,
                             "Content-Type", "application/json",
                             "User-Agent", OPENSUBTITLES_USER_AGENT),
                     MAX_JSON_BYTES
@@ -1017,16 +1052,20 @@ final class SubtitleNetwork {
         openSubtitlesLoginFailedAt = 0L;
     }
 
-    private static HttpResponse openSubtitlesDownload(String apiKey, String token, JSONObject payload)
+    private static HttpResponse openSubtitlesDownload(String baseOverride, String apiKey,
+                                                      String token, JSONObject payload)
             throws Exception {
         Map<String, String> requestHeaders = headers(
+                "Accept", "application/json",
                 "Api-Key", apiKey,
                 "Content-Type", "application/json",
                 "User-Agent", OPENSUBTITLES_USER_AGENT
         );
-        String base;
-        synchronized (SubtitleNetwork.class) {
-            base = token == null ? OPENSUBTITLES_API : cachedOpenSubtitlesBase;
+        String base = baseOverride;
+        if (base == null || base.isEmpty()) {
+            synchronized (SubtitleNetwork.class) {
+                base = token == null ? OPENSUBTITLES_API : cachedOpenSubtitlesBase;
+            }
         }
         if (token != null && !token.isEmpty()) {
             requestHeaders.put("Authorization", "Bearer " + token);
@@ -1051,8 +1090,20 @@ final class SubtitleNetwork {
             }
             return message;
         }
+        if (response.code == 502 || response.code == 503 || response.code == 504) {
+            return "OpenSubtitles servers are temporarily overloaded (HTTP " + response.code
+                    + "). Try again in a moment, or pick a SubDL / Addon result.";
+        }
         return "OpenSubtitles download failed (HTTP " + response.code + ")."
                 + (detail.isEmpty() ? " Check your API key." : " " + detail);
+    }
+
+    private static void sleepQuietly(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static String responseMessage(byte[] body) {
