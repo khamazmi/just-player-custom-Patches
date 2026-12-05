@@ -1,9 +1,8 @@
 package app.template.patches.example
 
 import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
-import app.morphe.patcher.util.addInstructionsAtControlFlowLabel
 import app.template.patches.shared.Constants.COMPATIBILITY_EXAMPLE
 
 private object RemoveRotationCreateFingerprint : Fingerprint(
@@ -23,9 +22,8 @@ val removeRotationButtonPatch = patch(
     extendWith("extensions/extension.mpe")
 
     execute {
-        val method = RemoveRotationCreateFingerprint.method
-        method.addInstructionsAtControlFlowLabel(
-            method.instructions.lastIndex,
+        RemoveRotationCreateFingerprint.method.addInstructions(
+            0,
             """
                 invoke-static {p0}, Lapp/template/extension/extension/RemoveRotationButton;->hideRotationButton(Landroid/app/Activity;)V
             """
