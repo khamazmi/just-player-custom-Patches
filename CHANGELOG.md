@@ -1,3 +1,9 @@
+## [1.0.0-dev.45](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.44...v1.0.0-dev.45) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Update fmt.Println message from 'Hello' to 'Goodbye' ([dfdfb2b](https://github.com/khamazmi/just-player-custom-patches/commit/dfdfb2b58abfb2e4815e8666b3bc483ef7da2170))
+
 ## [1.0.0-dev.44](https://github.com/khamazmi/just-player-custom-patches/compare/v1.0.0-dev.43...v1.0.0-dev.44) (2026-12-05)
 
 ### 🐛 Bug Fixes
