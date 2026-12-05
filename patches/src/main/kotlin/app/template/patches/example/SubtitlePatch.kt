@@ -44,8 +44,12 @@ private object PlayerInitializeFingerprint : Fingerprint(
     returnType = "V",
     parameters = emptyList(),
     filters = listOf(
-        string("Basic "),
-        methodCall(name = "setMediaItem")
+        string("captioning"),
+        methodCall(
+            definingClass = "Ljava/util/Locale;",
+            name = "getISO3Language"
+        ),
+        string("Authorization")
     )
 )
 
@@ -54,8 +58,15 @@ private object PlayerReleaseFingerprint : Fingerprint(
     returnType = "V",
     parameters = listOf("Z"),
     filters = listOf(
-        methodCall(name = "clearMediaItems"),
-        methodCall(name = "release")
+        fieldAccess(
+            definingClass = "this",
+            type = "Landroid/widget/TextView;",
+            opcode = Opcode.IGET_OBJECT
+        ),
+        methodCall(
+            definingClass = "Landroid/widget/TextView;",
+            name = "setVisibility"
+        )
     )
 )
 
@@ -65,7 +76,10 @@ private object PlayerUpdateSubtitleStyleFingerprint : Fingerprint(
     parameters = listOf("Landroid/content/Context;"),
     filters = listOf(
         string("captioning"),
-        methodCall(name = "setStyle")
+        methodCall(
+            definingClass = "Landroid/view/accessibility/CaptioningManager;",
+            name = "getFontScale"
+        )
     )
 )
 
@@ -75,7 +89,7 @@ private object PlayerSetSubtitleTextSizeFingerprint : Fingerprint(
     parameters = listOf("I"),
     filters = listOf(
         fieldAccess(definingClass = "Landroid/util/DisplayMetrics;", name = "heightPixels"),
-        methodCall(name = "setFractionalTextSize")
+        fieldAccess(definingClass = "Landroid/util/DisplayMetrics;", name = "widthPixels")
     )
 )
 
