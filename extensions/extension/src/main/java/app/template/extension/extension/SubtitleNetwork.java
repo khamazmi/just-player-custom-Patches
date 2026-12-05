@@ -3,10 +3,13 @@ package app.template.extension.extension;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.SystemClock;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,10 +21,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -29,6 +35,8 @@ import java.util.zip.ZipInputStream;
  * Online subtitle providers for the Morphe Just Player extension.
  */
 final class SubtitleNetwork {
+
+    private static final String TAG = "MorpheSubtitles";
 
     static final String PREFS = "morphe_subtitles";
     static final String TMDB_KEY = "api_tmdb";
@@ -39,12 +47,101 @@ final class SubtitleNetwork {
     static final String WYZIE_KEY = "api_wyzie";
     static final String ADDONS = "stremio_addons";
 
+    private static final String DEFAULT_ADDON = "https://opensubtitles-v3.strem.io";
+    private static final String OPENSUBTITLES_API = "https://api.opensubtitles.com/api/v1";
     private static final String OPENSUBTITLES_USER_AGENT = "JustPlayerPro v1.0";
+    private static final long OPENSUBTITLES_TOKEN_LIFETIME_MS = 23L * 60L * 60L * 1000L;
+    private static final long OPENSUBTITLES_REFUSED_PAUSE_MS = 10L * 60L * 1000L;
 
     private static final int CONNECT_TIMEOUT_MS = 12000;
     private static final int READ_TIMEOUT_MS = 20000;
+    private static final int MAX_REDIRECTS = 5;
     private static final int MAX_JSON_BYTES = 4 * 1024 * 1024;
     private static final int MAX_SUBTITLE_BYTES = 12 * 1024 * 1024;
+
+    private static final Map<String, String> OS_ALIASES = new LinkedHashMap<>();
+    private static final Map<String, String> SUBDL_CODES = new LinkedHashMap<>();
+    private static final Map<String, String> OS_CODES = new LinkedHashMap<>();
+
+    static {
+        OS_ALIASES.put("eng", "en");
+        OS_ALIASES.put("fre", "fr");
+        OS_ALIASES.put("fra", "fr");
+        OS_ALIASES.put("ger", "de");
+        OS_ALIASES.put("deu", "de");
+        OS_ALIASES.put("spa", "es");
+        OS_ALIASES.put("spn", "es-ES");
+        OS_ALIASES.put("spl", "es-419");
+        OS_ALIASES.put("ita", "it");
+        OS_ALIASES.put("por", "pt-pt");
+        OS_ALIASES.put("pob", "pt-br");
+        OS_ALIASES.put("rus", "ru");
+        OS_ALIASES.put("jpn", "ja");
+        OS_ALIASES.put("kor", "ko");
+        OS_ALIASES.put("chi", "zh-cn");
+        OS_ALIASES.put("zho", "zh-cn");
+        OS_ALIASES.put("zht", "zh-tw");
+        OS_ALIASES.put("ara", "ar");
+        OS_ALIASES.put("hin", "hi");
+        OS_ALIASES.put("urd", "ur");
+        OS_ALIASES.put("tur", "tr");
+        OS_ALIASES.put("pol", "pl");
+        OS_ALIASES.put("dut", "nl");
+        OS_ALIASES.put("nld", "nl");
+        OS_ALIASES.put("swe", "sv");
+        OS_ALIASES.put("nor", "no");
+        OS_ALIASES.put("dan", "da");
+        OS_ALIASES.put("fin", "fi");
+        OS_ALIASES.put("cze", "cs");
+        OS_ALIASES.put("ces", "cs");
+        OS_ALIASES.put("hun", "hu");
+        OS_ALIASES.put("rum", "ro");
+        OS_ALIASES.put("ron", "ro");
+        OS_ALIASES.put("gre", "el");
+        OS_ALIASES.put("ell", "el");
+        OS_ALIASES.put("heb", "he");
+        OS_ALIASES.put("ind", "id");
+        OS_ALIASES.put("may", "ms");
+        OS_ALIASES.put("msa", "ms");
+        OS_ALIASES.put("tha", "th");
+        OS_ALIASES.put("vie", "vi");
+        OS_ALIASES.put("ukr", "uk");
+        OS_ALIASES.put("per", "fa");
+        OS_ALIASES.put("fas", "fa");
+        OS_ALIASES.put("ben", "bn");
+        OS_ALIASES.put("tam", "ta");
+        OS_ALIASES.put("tel", "te");
+        OS_ALIASES.put("mal", "ml");
+        OS_ALIASES.put("mar", "mr");
+        OS_ALIASES.put("pan", "pa");
+        OS_ALIASES.put("guj", "gu");
+        OS_ALIASES.put("kan", "kn");
+
+        OS_CODES.put("pt-br", "pt-br");
+        OS_CODES.put("pt_br", "pt-br");
+        OS_CODES.put("pob", "pt-br");
+        OS_CODES.put("pt-pt", "pt-pt");
+        OS_CODES.put("zh-cn", "zh-cn");
+        OS_CODES.put("zh-tw", "zh-tw");
+        OS_CODES.put("es-es", "es");
+        OS_CODES.put("es-419", "ea");
+
+        SUBDL_CODES.put("pt-br", "BR_PT");
+        SUBDL_CODES.put("pt_br", "BR_PT");
+        SUBDL_CODES.put("pob", "BR_PT");
+        SUBDL_CODES.put("pt-pt", "PT");
+        SUBDL_CODES.put("pt", "PT");
+        SUBDL_CODES.put("zh-cn", "ZH");
+        SUBDL_CODES.put("zh-tw", "ZH_BG");
+        SUBDL_CODES.put("zh", "ZH");
+    }
+
+    private static String cachedOpenSubtitlesToken;
+    private static String cachedOpenSubtitlesUser;
+    private static String cachedOpenSubtitlesApiKey;
+    private static String cachedOpenSubtitlesBase = OPENSUBTITLES_API;
+    private static long cachedOpenSubtitlesTokenAt;
+    private static long openSubtitlesLoginFailedAt;
 
     private SubtitleNetwork() {
     }
@@ -75,18 +172,36 @@ final class SubtitleNetwork {
             StringBuilder b = new StringBuilder();
             b.append(release == null || release.trim().isEmpty() ? "Subtitle" : release.trim());
             b.append("\n").append(provider).append("  ·  ")
-                    .append(language == null || language.isEmpty() ? "Unknown" : language.toUpperCase(Locale.ROOT));
+                    .append(language == null || language.isEmpty()
+                            ? "Unknown" : language.toUpperCase(Locale.ROOT));
             if (hearingImpaired) b.append("  ·  SDH");
             if (downloads > 0) b.append("  ·  ").append(downloads).append(" downloads");
             return b.toString();
         }
     }
 
+    static final class SearchResponse {
+        final List<Result> results = new ArrayList<>();
+        final List<String> errors = new ArrayList<>();
+    }
+
     static Identity identify(Context context, String filename, String searchTitle,
                              String language) throws Exception {
-        Identity id = parseFilename(filename);
+        Identity fileId = parseFilename(filename);
+        Identity id;
         if (searchTitle != null && !searchTitle.trim().isEmpty()) {
-            id.title = searchTitle.trim();
+            Identity typed = parseFilename(searchTitle.trim());
+            id = typed;
+            if (!typed.series && fileId.series) {
+                id.series = true;
+                id.season = fileId.season;
+                id.episode = fileId.episode;
+            }
+            if (id.year == null) id.year = fileId.year;
+            if (id.imdbId == null) id.imdbId = fileId.imdbId;
+            if (id.parentImdbId == null) id.parentImdbId = fileId.parentImdbId;
+        } else {
+            id = fileId;
         }
 
         SharedPreferences prefs = prefs(context);
@@ -138,52 +253,73 @@ final class SubtitleNetwork {
         return id;
     }
 
-    static List<Result> search(Context context, Identity id, String language) throws Exception {
-        List<Result> all = new ArrayList<>();
+    static SearchResponse search(Context context, Identity id, String language) {
+        SearchResponse response = new SearchResponse();
         SharedPreferences prefs = prefs(context);
 
         String osKey = value(prefs, OPENSUBTITLES_KEY);
         if (osKey != null) {
-            try { all.addAll(searchOpenSubtitles(context, id, language, osKey)); }
-            catch (Exception e) { android.util.Log.w("MorpheSubtitles", "OpenSubtitles search failed", e); }
+            try {
+                response.results.addAll(searchOpenSubtitles(id, language, osKey));
+            } catch (Exception e) {
+                Log.w(TAG, "OpenSubtitles search failed", e);
+                response.errors.add("OpenSubtitles: " + shortError(e));
+            }
         }
 
         String subdlKey = value(prefs, SUBDL_KEY);
         if (subdlKey != null) {
-            try { all.addAll(searchSubDL(id, language, subdlKey)); }
-            catch (Exception e) { android.util.Log.w("MorpheSubtitles", "SubDL search failed", e); }
+            try {
+                response.results.addAll(searchSubDL(id, language, subdlKey));
+            } catch (Exception e) {
+                Log.w(TAG, "SubDL search failed", e);
+                response.errors.add("SubDL: " + shortError(e));
+            }
         }
 
         String wyzieKey = value(prefs, WYZIE_KEY);
         if (wyzieKey != null) {
-            try { all.addAll(searchWyzie(id, language, wyzieKey)); }
-            catch (Exception e) { android.util.Log.w("MorpheSubtitles", "Wyzie search failed", e); }
+            try {
+                response.results.addAll(searchWyzie(id, language, wyzieKey));
+            } catch (Exception e) {
+                Log.w(TAG, "Wyzie search failed", e);
+                response.errors.add("Wyzie: " + shortError(e));
+            }
         }
 
-        try { all.addAll(searchAddons(prefs, id)); }
-        catch (Exception e) { android.util.Log.w("MorpheSubtitles", "Stremio addon search failed", e); }
+        try {
+            response.results.addAll(searchAddons(prefs, id, language));
+        } catch (Exception e) {
+            Log.w(TAG, "Stremio addon search failed", e);
+            response.errors.add("Addons: " + shortError(e));
+        }
 
-        final String wanted = baseLanguage(language == null ? "en" : language);
-        Collections.sort(all, new Comparator<Result>() {
-            @Override public int compare(Result a, Result b) {
-                boolean am = wanted.equals(baseLanguage(a.language));
-                boolean bm = wanted.equals(baseLanguage(b.language));
+        final String wanted = canonicalLanguage(language == null ? "en" : language);
+        Collections.sort(response.results, new Comparator<Result>() {
+            @Override
+            public int compare(Result a, Result b) {
+                boolean am = sameLanguage(a.language, wanted);
+                boolean bm = sameLanguage(b.language, wanted);
                 if (am != bm) return am ? -1 : 1;
                 if (a.trusted != b.trusted) return a.trusted ? -1 : 1;
                 return b.downloads - a.downloads;
             }
         });
-        return all;
+        return response;
     }
 
-    private static List<Result> searchOpenSubtitles(Context context, Identity id,
-                                                     String language, String key) throws Exception {
+    private static List<Result> searchOpenSubtitles(Identity id, String language, String key)
+            throws Exception {
         List<Result> out = new ArrayList<>();
-        String lang = language == null || language.trim().isEmpty() ? "en" : language.trim();
+        String lang = openSubtitlesLang(language);
         List<String> attempts = new ArrayList<>();
         if (!id.series) {
-            if (id.imdbId != null) attempts.add("imdb_id=" + enc(stripTt(id.imdbId)) + "&languages=" + enc(lang));
-            if (id.tmdbId > 0) attempts.add("tmdb_id=" + id.tmdbId + "&languages=" + enc(lang));
+            if (id.imdbId != null) {
+                attempts.add("imdb_id=" + enc(stripTt(id.imdbId)) + "&languages=" + enc(lang));
+            }
+            if (id.tmdbId > 0) {
+                attempts.add("tmdb_id=" + id.tmdbId + "&languages=" + enc(lang));
+            }
             attempts.add("query=" + enc(id.title) + "&languages=" + enc(lang) + "&type=movie"
                     + (id.year == null ? "" : "&year=" + enc(id.year)));
         } else {
@@ -203,7 +339,7 @@ final class SubtitleNetwork {
         }
 
         for (String params : attempts) {
-            JSONObject json = getJson("https://api.opensubtitles.com/api/v1/subtitles?" + params,
+            JSONObject json = getJsonStrict(OPENSUBTITLES_API + "/subtitles?" + params,
                     headers("Api-Key", key, "User-Agent", OPENSUBTITLES_USER_AGENT));
             JSONArray data = json == null ? null : json.optJSONArray("data");
             if (data == null) continue;
@@ -222,7 +358,7 @@ final class SubtitleNetwork {
                 result.release = attrs.optString("release", "");
                 result.language = attrs.optString("language", lang);
                 result.fileId = fileId;
-                result.extension = "srt";
+                result.extension = extensionFrom(file.optString("file_name", result.release));
                 result.hearingImpaired = attrs.optBoolean("hearing_impaired", false);
                 result.trusted = attrs.optBoolean("from_trusted", false);
                 result.downloads = attrs.optInt("download_count", 0);
@@ -233,8 +369,9 @@ final class SubtitleNetwork {
         return out;
     }
 
-    private static List<Result> searchSubDL(Identity id, String language, String key) throws Exception {
-        String lang = language == null ? "EN" : language.toUpperCase(Locale.ROOT);
+    private static List<Result> searchSubDL(Identity id, String language, String key)
+            throws Exception {
+        String lang = subdlLang(language);
         String base = "https://api.subdl.com/api/v1/subtitles?api_key=" + enc(key)
                 + "&languages=" + enc(lang) + "&subs_per_page=30";
         List<String> attempts = new ArrayList<>();
@@ -258,10 +395,18 @@ final class SubtitleNetwork {
             attempts.add(byImdb);
         }
 
-        attempts.add(base + "&film_name=" + enc(id.title));
+        String byName = base + "&film_name=" + enc(id.title);
+        if (id.series) {
+            byName += "&type=tv";
+            if (id.season != null) byName += "&season_number=" + id.season;
+            if (id.episode != null) byName += "&episode_number=" + id.episode;
+        } else if (id.year != null) {
+            byName += "&type=movie&year=" + enc(id.year);
+        }
+        attempts.add(byName);
 
         for (String url : attempts) {
-            JSONObject json = getJson(url, null);
+            JSONObject json = getJsonStrict(url, null);
             JSONArray rows = json == null ? null : json.optJSONArray("subtitles");
             if (rows == null || rows.length() == 0) continue;
 
@@ -277,7 +422,8 @@ final class SubtitleNetwork {
                 result.release = row.optString("release_name", row.optString("name", ""));
                 result.language = row.optString("lang", language == null ? "en" : language);
                 result.url = link;
-                result.extension = link.toLowerCase(Locale.ROOT).endsWith(".zip") ? "zip" : extensionFrom(link);
+                result.extension = link.toLowerCase(Locale.ROOT).endsWith(".zip")
+                        ? "zip" : extensionFrom(link);
                 result.hearingImpaired = row.optBoolean("hi", false);
                 out.add(result);
             }
@@ -286,16 +432,17 @@ final class SubtitleNetwork {
         return new ArrayList<>();
     }
 
-    private static List<Result> searchWyzie(Identity id, String language, String key) throws Exception {
+    private static List<Result> searchWyzie(Identity id, String language, String key)
+            throws Exception {
         List<Result> out = new ArrayList<>();
         String imdb = id.series ? id.parentImdbId : id.imdbId;
         if (imdb == null) return out;
-        String lang = language == null ? "en" : baseLanguage(language);
+        String lang = baseLanguage(canonicalLanguage(language == null ? "en" : language));
         String url = "https://sub.wyzie.io/search?id=" + enc(withTt(imdb))
                 + "&language=" + enc(lang) + "&format=srt&key=" + enc(key);
         if (id.series && id.season != null) url += "&season=" + id.season;
         if (id.series && id.episode != null) url += "&episode=" + id.episode;
-        JSONArray rows = getJsonArray(url, null);
+        JSONArray rows = getJsonArrayStrict(url, null);
         if (rows == null) return out;
         for (int i = 0; i < rows.length(); i++) {
             JSONObject row = rows.optJSONObject(i);
@@ -314,15 +461,19 @@ final class SubtitleNetwork {
         return out;
     }
 
-    private static List<Result> searchAddons(SharedPreferences prefs, Identity id) throws Exception {
+    private static List<Result> searchAddons(SharedPreferences prefs, Identity id,
+                                             String wantedLanguage) throws Exception {
         List<Result> out = new ArrayList<>();
         String imdb = id.series ? id.parentImdbId : id.imdbId;
         if (imdb == null || !imdb.matches("(?i)tt\\d{5,12}")) return out;
+
         String addonText = value(prefs, ADDONS);
-        if (addonText == null) addonText = "https://opensubtitles-v3.strem.io";
+        if (addonText == null) addonText = DEFAULT_ADDON;
+
         String path;
-        if (!id.series) path = "/subtitles/movie/" + imdb + ".json";
-        else {
+        if (!id.series) {
+            path = "/subtitles/movie/" + imdb + ".json";
+        } else {
             if (id.season == null || id.episode == null) return out;
             path = "/subtitles/series/" + imdb + ":" + id.season + ":" + id.episode + ".json";
         }
@@ -337,33 +488,38 @@ final class SubtitleNetwork {
             JSONArray rows = json == null ? null : json.optJSONArray("subtitles");
             if (rows == null) continue;
             String addonName = Uri.parse(base).getHost();
+            List<Result> matching = new ArrayList<>();
+            List<Result> fallback = new ArrayList<>();
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject row = rows.optJSONObject(i);
                 if (row == null) continue;
                 String link = first(row, "url");
-                if (link == null || !(link.startsWith("http://") || link.startsWith("https://"))) continue;
+                if (link == null || !(link.startsWith("http://") || link.startsWith("https://"))) {
+                    continue;
+                }
                 Result result = new Result();
                 result.provider = "Addon: " + (addonName == null ? base : addonName);
-                result.release = first(row, "releaseName", "movieReleaseName", "title", "fileName", "subtitleFileName", "label", "id");
+                result.release = first(row, "releaseName", "movieReleaseName",
+                        "title", "fileName", "subtitleFileName", "label", "id");
                 result.language = first(row, "lang", "lang_code", "language");
                 result.url = link;
-                result.extension = extensionFrom(first(row, "fileName", "subtitleFileName", "filename", "url"));
+                result.extension = extensionFrom(
+                        first(row, "fileName", "subtitleFileName", "filename", "url"));
                 result.hearingImpaired = row.optBoolean("hearing_impaired", false)
-                        || (result.release != null && result.release.toUpperCase(Locale.ROOT).contains("SDH"));
+                        || (result.release != null
+                        && result.release.toUpperCase(Locale.ROOT).contains("SDH"));
                 result.trusted = row.optBoolean("from_trusted", false);
-                out.add(result);
+
+                if (sameLanguage(result.language, wantedLanguage)) {
+                    matching.add(result);
+                } else {
+                    fallback.add(result);
+                }
             }
+            out.addAll(matching.isEmpty() ? fallback : matching);
         }
         return out;
     }
-
-    private static final String OPENSUBTITLES_API = "https://api.opensubtitles.com/api/v1";
-    private static final long OPENSUBTITLES_TOKEN_LIFETIME_MS = 23L * 60L * 60L * 1000L;
-    private static String cachedOpenSubtitlesToken;
-    private static String cachedOpenSubtitlesUser;
-    private static String cachedOpenSubtitlesApiKey;
-    private static String cachedOpenSubtitlesBase = OPENSUBTITLES_API;
-    private static long cachedOpenSubtitlesTokenAt;
 
     private static final class HttpResponse {
         final int code;
@@ -394,57 +550,27 @@ final class SubtitleNetwork {
         if ("OpenSubtitles".equals(result.provider)) {
             SharedPreferences preferences = prefs(context);
             String apiKey = value(preferences, OPENSUBTITLES_KEY);
-
             if (apiKey == null) {
                 throw new IOException("OpenSubtitles API key is missing.");
             }
-
             if (result.fileId == null || result.fileId.trim().isEmpty()) {
                 throw new IOException("OpenSubtitles did not provide a file ID.");
             }
 
-            String username = value(preferences, OPENSUBTITLES_USER);
-            String password = value(preferences, OPENSUBTITLES_PASSWORD);
-
-            if (username == null || password == null) {
-                throw new IOException(
-                        "OpenSubtitles username and password are required. Please check your settings."
-                );
-            }
-
+            // Username & password are optional: anonymous keys get 5 downloads/day, signed-in gets 20/day.
             String token = openSubtitlesToken(preferences, apiKey);
-
-            if (token == null || token.trim().isEmpty()) {
-                throw new IOException(
-                        "OpenSubtitles login failed. Check your username, password and API key. Download was not attempted."
-                );
-            }
-
             JSONObject payload = new JSONObject();
-
             try {
                 payload.put("file_id", Integer.parseInt(result.fileId));
-                payload.put("sub_format", "srt");
             } catch (NumberFormatException e) {
                 throw new IOException("OpenSubtitles returned an invalid file ID.", e);
             }
 
-            HttpResponse downloadResponse =
-                    openSubtitlesDownload(apiKey, token, payload);
-
-            if (downloadResponse.code == 401) {
+            HttpResponse downloadResponse = openSubtitlesDownload(apiKey, token, payload);
+            if (downloadResponse.code == 401 && token != null) {
                 forgetOpenSubtitlesToken();
-
                 token = openSubtitlesToken(preferences, apiKey);
-
-                if (token == null || token.trim().isEmpty()) {
-                    throw new IOException(
-                            "OpenSubtitles authentication expired and login failed."
-                    );
-                }
-
-                downloadResponse =
-                        openSubtitlesDownload(apiKey, token, payload);
+                downloadResponse = openSubtitlesDownload(apiKey, token, payload);
             }
 
             if (!downloadResponse.isSuccessful()) {
@@ -452,16 +578,10 @@ final class SubtitleNetwork {
             }
 
             JSONObject responseJson = downloadResponse.json();
-
-            String link = responseJson == null
-                    ? ""
-                    : responseJson.optString("link", "").trim();
-
+            String link = responseJson == null ? "" : responseJson.optString("link", "").trim();
             if (link.isEmpty()) {
-                throw new IOException(
-                        "OpenSubtitles returned no download link. Response: "
-                                + responseMessage(downloadResponse.body)
-                );
+                throw new IOException("OpenSubtitles returned no download link. Response: "
+                        + responseMessage(downloadResponse.body));
             }
 
             HttpResponse fileResponse = requestResponse(
@@ -471,103 +591,106 @@ final class SubtitleNetwork {
                     headers("User-Agent", OPENSUBTITLES_USER_AGENT),
                     MAX_SUBTITLE_BYTES
             );
-
             if (!fileResponse.isSuccessful()) {
-                throw new IOException(
-                        "OpenSubtitles subtitle file download failed (HTTP "
-                                + fileResponse.code + "). "
-                                + responseMessage(fileResponse.body)
-                );
+                throw new IOException("OpenSubtitles subtitle file download failed (HTTP "
+                        + fileResponse.code + "). " + responseMessage(fileResponse.body));
             }
 
             byte[] subtitle = unwrap(fileResponse.body);
-
             if (subtitle == null || subtitle.length == 0) {
-                throw new IOException(
-                        "OpenSubtitles returned an empty or unsupported subtitle archive."
-                );
+                throw new IOException("OpenSubtitles returned an empty or unsupported subtitle archive.");
             }
-
             if (looksLikeHtmlOrJson(subtitle)) {
-                throw new IOException(
-                        "OpenSubtitles returned a web/API response instead of a subtitle file."
-                );
+                throw new IOException("OpenSubtitles returned a web/API response instead of a subtitle file.");
             }
-
             return subtitle;
         }
 
         if (result.url == null || result.url.trim().isEmpty()) {
-            throw new IOException("The selected provider did not supply a download URL.");
+            throw new IOException(result.provider + " did not provide a download URL.");
         }
+
         HttpResponse response = requestResponse(result.url, "GET", null, null, MAX_SUBTITLE_BYTES);
         if (!response.isSuccessful()) {
-            throw new IOException("Subtitle download failed (HTTP " + response.code + "). "
+            throw new IOException(result.provider + " download failed (HTTP " + response.code + "). "
                     + responseMessage(response.body));
         }
+
         byte[] subtitle = unwrap(response.body);
         if (subtitle == null || subtitle.length == 0) {
-            throw new IOException("The provider returned an empty or unsupported subtitle file.");
+            throw new IOException(result.provider + " returned an empty or unsupported subtitle archive.");
         }
         if (looksLikeHtmlOrJson(subtitle)) {
-            throw new IOException("The provider returned a web/API response instead of a subtitle file.");
+            throw new IOException(result.provider + " returned a web/API response instead of a subtitle file.");
         }
         return subtitle;
     }
 
     private static synchronized String openSubtitlesToken(SharedPreferences preferences, String apiKey) {
-        String username = value(preferences, OPENSUBTITLES_USER);
+        String user = value(preferences, OPENSUBTITLES_USER);
         String password = value(preferences, OPENSUBTITLES_PASSWORD);
-        if (username == null || password == null) return null;
+        if (user == null || password == null) return null;
 
-        long now = System.currentTimeMillis();
+        long now = SystemClock.elapsedRealtime();
         if (cachedOpenSubtitlesToken != null
-                && username.equals(cachedOpenSubtitlesUser)
+                && user.equals(cachedOpenSubtitlesUser)
                 && apiKey.equals(cachedOpenSubtitlesApiKey)
                 && now - cachedOpenSubtitlesTokenAt < OPENSUBTITLES_TOKEN_LIFETIME_MS) {
             return cachedOpenSubtitlesToken;
         }
 
-        try {
-            JSONObject payload = new JSONObject();
-            payload.put("username", username);
-            payload.put("password", password);
+        if (user.equals(cachedOpenSubtitlesUser)
+                && openSubtitlesLoginFailedAt != 0
+                && now - openSubtitlesLoginFailedAt < OPENSUBTITLES_REFUSED_PAUSE_MS) {
+            return null;
+        }
 
-            HttpResponse login = requestResponse(OPENSUBTITLES_API + "/login", "POST",
-                    payload.toString().getBytes(StandardCharsets.UTF_8),
+        try {
+            JSONObject login = new JSONObject();
+            login.put("username", user);
+            login.put("password", password);
+
+            HttpResponse response = requestResponse(
+                    OPENSUBTITLES_API + "/login",
+                    "POST",
+                    login.toString().getBytes(StandardCharsets.UTF_8),
                     headers("Api-Key", apiKey,
                             "Content-Type", "application/json",
-                            "User-Agent", OPENSUBTITLES_USER_AGENT), MAX_JSON_BYTES);
-            JSONObject json = login.json();
+                            "User-Agent", OPENSUBTITLES_USER_AGENT),
+                    MAX_JSON_BYTES
+            );
+
+            JSONObject json = response.isSuccessful() ? response.json() : null;
             String token = json == null ? "" : json.optString("token", "").trim();
-            if (!login.isSuccessful() || token.isEmpty()) {
-                android.util.Log.w("MorpheSubtitles", "OpenSubtitles login failed (HTTP " + login.code
-                        + "): " + responseMessage(login.body));
+            cachedOpenSubtitlesUser = user;
+            cachedOpenSubtitlesApiKey = apiKey;
+
+            if (token.isEmpty()) {
+                Log.w(TAG, "OpenSubtitles login failed -> HTTP " + response.code);
+                cachedOpenSubtitlesToken = null;
+                cachedOpenSubtitlesTokenAt = 0L;
+                openSubtitlesLoginFailedAt = now;
                 return null;
             }
 
-            String baseUrl = json.optString("base_url", "").trim();
-            cachedOpenSubtitlesBase = normalizeOpenSubtitlesBase(baseUrl);
+            cachedOpenSubtitlesBase = normalizeOpenSubtitlesBase(json.optString("base_url", ""));
             cachedOpenSubtitlesToken = token;
-            cachedOpenSubtitlesUser = username;
-            cachedOpenSubtitlesApiKey = apiKey;
             cachedOpenSubtitlesTokenAt = now;
+            openSubtitlesLoginFailedAt = 0L;
             return token;
         } catch (Exception e) {
-            android.util.Log.w("MorpheSubtitles", "OpenSubtitles login request failed", e);
+            Log.w(TAG, "OpenSubtitles login error", e);
             return null;
         }
     }
 
-    private static String normalizeOpenSubtitlesBase(String baseUrl) {
-        if (baseUrl == null || baseUrl.trim().isEmpty()) return OPENSUBTITLES_API;
-        String base = baseUrl.trim().replaceAll("/+$", "");
-        if (base.regionMatches(true, 0, "https://", 0, 8)) {
-        } else if (base.regionMatches(true, 0, "http://", 0, 7)) {
-            base = "https://" + base.substring(7);
-        } else {
+    private static String normalizeOpenSubtitlesBase(String rawBase) {
+        String base = rawBase == null ? "" : rawBase.trim();
+        if (base.isEmpty() || "null".equalsIgnoreCase(base)) return OPENSUBTITLES_API;
+        if (!base.startsWith("https://") && !base.startsWith("http://")) {
             base = "https://" + base;
         }
+        base = base.replaceAll("/+$", "");
         if (!base.toLowerCase(Locale.ROOT).endsWith("/api/v1")) base += "/api/v1";
         return base;
     }
@@ -582,10 +705,11 @@ final class SubtitleNetwork {
 
     private static HttpResponse openSubtitlesDownload(String apiKey, String token, JSONObject payload)
             throws Exception {
-        java.util.Map<String, String> requestHeaders = headers(
+        Map<String, String> requestHeaders = headers(
                 "Api-Key", apiKey,
                 "Content-Type", "application/json",
-                "User-Agent", OPENSUBTITLES_USER_AGENT);
+                "User-Agent", OPENSUBTITLES_USER_AGENT
+        );
         String base;
         synchronized (SubtitleNetwork.class) {
             base = token == null ? OPENSUBTITLES_API : cachedOpenSubtitlesBase;
@@ -601,63 +725,35 @@ final class SubtitleNetwork {
         String detail = responseMessage(response.body);
         if (response.code == 406) {
             String reset = jsonString(response.body, "reset_time");
-            String message = "OpenSubtitles refused the download (HTTP 406), usually because the download quota is exhausted.";
-            if (reset != null && !reset.isEmpty()) message += " Quota reset: " + reset + ".";
+            String message = "OpenSubtitles quota exhausted (HTTP 406).";
+            if (reset != null && !reset.isEmpty()) message += " Resets in " + reset + ".";
             if (!detail.isEmpty() && !detail.equals(reset)) message += " " + detail;
             return message;
         }
         return "OpenSubtitles download failed (HTTP " + response.code + ")."
-                + (detail.isEmpty() ? " Check the API key and account access." : " " + detail);
+                + (detail.isEmpty() ? " Check your API key." : " " + detail);
     }
 
     private static String responseMessage(byte[] body) {
         if (body == null || body.length == 0) {
             return "The server returned an empty response.";
         }
-
         String text = new String(body, StandardCharsets.UTF_8).trim();
-
         try {
             JSONObject json = new JSONObject(text);
-
-            String message = first(
-                    json,
-                    "message",
-                    "error",
-                    "detail",
-                    "description"
-            );
-
+            String message = first(json, "message", "error", "detail", "description");
             String reset = json.optString("reset_time", "").trim();
-
-            if (message == null) {
-                message = "";
-            }
-
+            if (message == null) message = "";
             if (!reset.isEmpty() && !message.contains(reset)) {
-                message = message.isEmpty()
-                        ? "Quota reset: " + reset
-                        : message + " (reset: " + reset + ")";
+                message = message.isEmpty() ? "Quota reset: " + reset : message + " (reset: " + reset + ")";
             }
-
-            return message.length() > 300
-                    ? message.substring(0, 300)
-                    : message;
-
+            return message.length() > 300 ? message.substring(0, 300) : message;
         } catch (Exception ignored) {
             if (text.startsWith("<")) {
-                Matcher title = Pattern.compile(
-                        "(?is)<title[^>]*>(.*?)</title>"
-                ).matcher(text);
-
+                Matcher title = Pattern.compile("(?is)<title[^>]*>(.*?)</title>").matcher(text);
                 if (title.find()) {
-                    String value = title.group(1)
-                            .replaceAll("\\s+", " ")
-                            .trim();
-
-                    return "HTML error page: " + value;
+                    return "HTML error: " + title.group(1).replaceAll("\\s+", " ").trim();
                 }
-
                 String clean = text
                         .replaceAll("(?is)<script.*?</script>", " ")
                         .replaceAll("(?is)<style.*?</style>", " ")
@@ -666,22 +762,19 @@ final class SubtitleNetwork {
                         .replaceAll("&amp;", "&")
                         .replaceAll("\\s+", " ")
                         .trim();
-
                 return clean.isEmpty()
                         ? "The server returned an HTML error page."
                         : clean.substring(0, Math.min(clean.length(), 300));
             }
-
-            return text.length() > 300
-                    ? text.substring(0, 300)
-                    : text;
+            return text.length() > 300 ? text.substring(0, 300) : text;
         }
     }
 
     private static String jsonString(byte[] body, String key) {
         if (body == null) return null;
         try {
-            String value = new JSONObject(new String(body, StandardCharsets.UTF_8)).optString(key, "").trim();
+            String value = new JSONObject(new String(body, StandardCharsets.UTF_8))
+                    .optString(key, "").trim();
             return value.isEmpty() || "null".equals(value) ? null : value;
         } catch (Exception ignored) {
             return null;
@@ -693,22 +786,43 @@ final class SubtitleNetwork {
         int i = 0;
         while (i < bytes.length && Character.isWhitespace((char) (bytes[i] & 0xff))) i++;
         if (i >= bytes.length) return true;
-        return bytes[i] == '<' || bytes[i] == '{' || bytes[i] == '[';
+        if (bytes[i] == '{' || bytes[i] == '[') return true;
+        if (bytes[i] == '<') {
+            String head = new String(bytes, i, Math.min(bytes.length - i, 128), StandardCharsets.UTF_8)
+                    .toLowerCase(Locale.ROOT);
+            return head.startsWith("<!doctype") || head.startsWith("<html")
+                    || head.startsWith("<head") || head.startsWith("<body");
+        }
+        return false;
     }
 
     private static byte[] unwrap(byte[] bytes) throws IOException {
-        if (bytes == null || bytes.length < 4) return bytes;
-        if (bytes[0] != 0x50 || bytes[1] != 0x4B) return bytes;
-        try (ZipInputStream zip = new ZipInputStream(new java.io.ByteArrayInputStream(bytes))) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                if (entry.isDirectory()) continue;
-                String name = entry.getName().toLowerCase(Locale.ROOT);
-                if (!name.matches(".*\\.(srt|ass|ssa|vtt|sub|ttml)$")) continue;
-                return readLimited(zip, MAX_SUBTITLE_BYTES);
+        if (bytes == null || bytes.length < 2) return bytes;
+
+        // GZIP stream (magic 0x1F 0x8B)
+        if (bytes[0] == (byte) 0x1F && bytes[1] == (byte) 0x8B) {
+            try (GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
+                return readLimited(gzip, MAX_SUBTITLE_BYTES);
             }
         }
-        return null;
+
+        // ZIP archive (magic 0x50 0x4B)
+        if (bytes.length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4B) {
+            try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+                ZipEntry entry;
+                while ((entry = zip.getNextEntry()) != null) {
+                    if (entry.isDirectory()) continue;
+                    String name = entry.getName().toLowerCase(Locale.ROOT);
+                    if (name.startsWith("__macosx/")) continue;
+                    if (!name.matches(".*\\.(srt|ass|ssa|vtt|sub|ttml|xml|dfxp)$")) continue;
+                    byte[] extracted = readLimited(zip, MAX_SUBTITLE_BYTES);
+                    if (extracted.length > 0) return extracted;
+                }
+            }
+            return null;
+        }
+
+        return bytes;
     }
 
     static Identity parseFilename(String filename) {
@@ -716,32 +830,77 @@ final class SubtitleNetwork {
         String name = filename == null ? "" : filename;
         int dot = name.lastIndexOf('.');
         if (dot > 0) name = name.substring(0, dot);
-        Matcher episode = Pattern.compile("(?i)(?:^|[ ._\\-])S(\\d{1,2})E(\\d{1,3})(?:$|[ ._\\-])").matcher(name);
+
+        Matcher episode = Pattern.compile("(?i)(?:^|[ ._\\-])S(\\d{1,2})E(\\d{1,3})(?:$|[ ._\\-])")
+                .matcher(name);
         if (episode.find()) {
             id.series = true;
             try {
                 id.season = Integer.valueOf(episode.group(1));
                 id.episode = Integer.valueOf(episode.group(2));
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) {
+            }
         }
-        Matcher year = Pattern.compile("(?:^|[ ._\\-])((?:19|20)\\d{2})(?:$|[ ._\\-])").matcher(name);
+
+        Matcher year = Pattern.compile("(?:^|[ ._\\-(])((?:19|20)\\d{2})(?:$|[ ._\\-)])")
+                .matcher(name);
         if (year.find()) id.year = year.group(1);
+
         String title = name;
-        if (episode.find(0)) title = name.substring(0, episode.start());
-        else if (id.year != null) {
+        if (episode.find(0)) {
+            title = name.substring(0, episode.start());
+        } else if (id.year != null) {
             int y = title.indexOf(id.year);
             if (y > 0) title = title.substring(0, y);
         }
+
         title = title.replace('.', ' ').replace('_', ' ').replace('-', ' ');
-        title = title.replaceAll("(?i)\\b(2160p|1080p|720p|480p|4k|8k|web[- ]?dl|webrip|web|bluray|blu[- ]?ray|brrip|hdtv|dvdrip|x264|x265|h264|h265|hevc|aac|dts|proper|repack|hdr10\\+?|dv|remux)\\b.*$", "");
-        title = title.replaceAll("\\s+", " ").trim();
+        title = title.replaceAll(
+                "(?i)\\b(2160p|1080p|720p|480p|4k|8k|web[- ]?dl|webrip|web|bluray|blu[- ]?ray|brrip|hdtv|dvdrip|x264|x265|h264|h265|hevc|aac|dts|proper|repack|hdr10\\+?|dv|remux)\\b.*$",
+                ""
+        );
+        title = title.replaceAll("[()\\[\\]]", " ").replaceAll("\\s+", " ").trim();
         id.title = title.isEmpty() ? name.replace('.', ' ').trim() : title;
-        Matcher imdb = Pattern.compile("(?i)\\b(tt\\d{5,12})\\b").matcher(filename == null ? "" : filename);
+
+        Matcher imdb = Pattern.compile("(?i)\\b(tt\\d{5,12})\\b")
+                .matcher(filename == null ? "" : filename);
         if (imdb.find()) {
             if (id.series) id.parentImdbId = imdb.group(1);
             else id.imdbId = imdb.group(1);
         }
         return id;
+    }
+
+    private static String openSubtitlesLang(String language) {
+        String key = (language == null ? "en" : language).trim().toLowerCase(Locale.ROOT).replace('_', '-');
+        if (OS_CODES.containsKey(key)) return OS_CODES.get(key);
+        if (OS_ALIASES.containsKey(key)) return OS_ALIASES.get(key);
+        String base = baseLanguage(key);
+        if (OS_ALIASES.containsKey(base)) return OS_ALIASES.get(base);
+        return base.isEmpty() ? "en" : base;
+    }
+
+    private static String subdlLang(String language) {
+        String key = (language == null ? "en" : language).trim().toLowerCase(Locale.ROOT).replace('_', '-');
+        if (SUBDL_CODES.containsKey(key)) return SUBDL_CODES.get(key);
+        String canonical = canonicalLanguage(key);
+        if (SUBDL_CODES.containsKey(canonical)) return SUBDL_CODES.get(canonical);
+        return baseLanguage(canonical).toUpperCase(Locale.ROOT);
+    }
+
+    static String canonicalLanguage(String language) {
+        if (language == null) return "";
+        String norm = language.trim().toLowerCase(Locale.ROOT).replace('_', '-');
+        if (norm.isEmpty()) return "";
+        String mapped = OS_ALIASES.get(norm);
+        return mapped != null ? mapped : norm;
+    }
+
+    static boolean sameLanguage(String resultLang, String wantedLang) {
+        String a = canonicalLanguage(resultLang);
+        String b = canonicalLanguage(wantedLang);
+        if (a.isEmpty() || b.isEmpty()) return false;
+        return a.equals(b) || baseLanguage(a).equals(baseLanguage(b));
     }
 
     private static String normalizeAddon(String raw) {
@@ -757,7 +916,7 @@ final class SubtitleNetwork {
 
     private static String extensionFrom(String value) {
         if (value == null) return "srt";
-        Matcher m = Pattern.compile("(?i)\\.(srt|ass|ssa|vtt|sub|ttml)(?:$|[?#])").matcher(value);
+        Matcher m = Pattern.compile("(?i)\\.(srt|ass|ssa|vtt|sub|ttml|xml|dfxp)(?:$|[?#])").matcher(value);
         return m.find() ? m.group(1).toLowerCase(Locale.ROOT) : "srt";
     }
 
@@ -797,93 +956,116 @@ final class SubtitleNetwork {
         return URLEncoder.encode(s == null ? "" : s, "UTF-8");
     }
 
-    private static java.util.Map<String, String> headers(String... pairs) {
-        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+    private static Map<String, String> headers(String... pairs) {
+        Map<String, String> out = new LinkedHashMap<>();
         for (int i = 0; i + 1 < pairs.length; i += 2) {
             if (pairs[i + 1] != null && !pairs[i + 1].isEmpty()) out.put(pairs[i], pairs[i + 1]);
         }
         return out;
     }
 
-    private static JSONObject getJson(String url, java.util.Map<String, String> headers) throws Exception {
+    private static JSONObject getJson(String url, Map<String, String> headers) throws Exception {
         byte[] bytes = request(url, "GET", null, headers, MAX_JSON_BYTES);
         if (bytes == null) return null;
-        try { return new JSONObject(new String(bytes, StandardCharsets.UTF_8)); }
-        catch (Exception e) { return null; }
+        try {
+            return new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            return null;
+        }
     }
 
-    private static JSONArray getJsonArray(String url, java.util.Map<String, String> headers) throws Exception {
-        byte[] bytes = request(url, "GET", null, headers, MAX_JSON_BYTES);
-        if (bytes == null) return null;
-        try { return new JSONArray(new String(bytes, StandardCharsets.UTF_8)); }
-        catch (Exception e) { return null; }
+    private static JSONObject getJsonStrict(String url, Map<String, String> headers) throws Exception {
+        HttpResponse response = requestResponse(url, "GET", null, headers, MAX_JSON_BYTES);
+        if (!response.isSuccessful()) {
+            throw new IOException("HTTP " + response.code + " " + responseMessage(response.body));
+        }
+        return response.json();
     }
 
-    private static JSONObject postJson(String url, JSONObject payload,
-                                       java.util.Map<String, String> headers) throws Exception {
-        byte[] bytes = request(url, "POST", payload.toString().getBytes(StandardCharsets.UTF_8),
-                headers(headers, "Content-Type", "application/json"), MAX_JSON_BYTES);
-        if (bytes == null) return null;
-        try { return new JSONObject(new String(bytes, StandardCharsets.UTF_8)); }
-        catch (Exception e) { return null; }
-    }
-
-    private static java.util.Map<String, String> headers(java.util.Map<String, String> original,
-                                                          String name, String value) {
-        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
-        if (original != null) out.putAll(original);
-        out.put(name, value);
-        return out;
-    }
-
-    private static byte[] getBytes(String url, java.util.Map<String, String> headers, int limit) throws Exception {
-        return request(url, "GET", null, headers, limit);
+    private static JSONArray getJsonArrayStrict(String url, Map<String, String> headers) throws Exception {
+        HttpResponse response = requestResponse(url, "GET", null, headers, MAX_JSON_BYTES);
+        if (!response.isSuccessful()) {
+            throw new IOException("HTTP " + response.code + " " + responseMessage(response.body));
+        }
+        if (response.body.length == 0) return null;
+        try {
+            return new JSONArray(new String(response.body, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static byte[] request(String url, String method, byte[] body,
-                                  java.util.Map<String, String> headers, int limit) throws Exception {
+                                  Map<String, String> headers, int limit) throws Exception {
         HttpResponse response = requestResponse(url, method, body, headers, limit);
         if (!response.isSuccessful()) {
-            android.util.Log.w("MorpheSubtitles", "HTTP " + response.code + " from " + url);
+            Log.w(TAG, "HTTP " + response.code + " from " + url);
             return null;
         }
         return response.body;
     }
 
     private static HttpResponse requestResponse(String url, String method, byte[] body,
-                                                 java.util.Map<String, String> headers, int limit) throws Exception {
-        HttpURLConnection connection = null;
-        try {
-            connection = (HttpURLConnection) new URL(url).openConnection();
-            connection.setRequestMethod(method);
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
-            connection.setInstanceFollowRedirects(true);
-            connection.setRequestProperty("Accept", "application/json, */*");
-            connection.setRequestProperty("User-Agent", "JustPlayerMorphe/1.0 (Android)");
-            if (headers != null) {
-                for (java.util.Map.Entry<String, String> e : headers.entrySet()) {
-                    connection.setRequestProperty(e.getKey(), e.getValue());
+                                                Map<String, String> headers, int limit) throws Exception {
+        String currentUrl = url;
+        String currentMethod = method;
+        byte[] currentBody = body;
+
+        for (int redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
+            HttpURLConnection connection = null;
+            try {
+                URL parsed = new URL(currentUrl);
+                connection = (HttpURLConnection) parsed.openConnection();
+                connection.setRequestMethod(currentMethod);
+                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                connection.setReadTimeout(READ_TIMEOUT_MS);
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestProperty("Accept", "application/json, */*");
+                connection.setRequestProperty("User-Agent", "JustPlayerMorphe/1.0 (Android)");
+                if (headers != null) {
+                    for (Map.Entry<String, String> e : headers.entrySet()) {
+                        connection.setRequestProperty(e.getKey(), e.getValue());
+                    }
                 }
-            }
-            if (body != null) {
-                connection.setDoOutput(true);
-                try (OutputStream out = connection.getOutputStream()) { out.write(body); }
-            }
-            int code = connection.getResponseCode();
-            InputStream in = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
-            byte[] data;
-            if (in == null) {
-                data = new byte[0];
-            } else {
-                try (InputStream stream = in) {
-                    data = readLimited(stream, limit);
+                if (currentBody != null && !"GET".equals(currentMethod)) {
+                    connection.setDoOutput(true);
+                    try (OutputStream out = connection.getOutputStream()) {
+                        out.write(currentBody);
+                    }
                 }
+                int code = connection.getResponseCode();
+                if (code == HttpURLConnection.HTTP_MOVED_PERM
+                        || code == HttpURLConnection.HTTP_MOVED_TEMP
+                        || code == HttpURLConnection.HTTP_SEE_OTHER
+                        || code == 307 || code == 308) {
+                    String location = connection.getHeaderField("Location");
+                    if (location == null || location.trim().isEmpty()) {
+                        return new HttpResponse(code, new byte[0]);
+                    }
+                    URL next = new URL(parsed, location.trim());
+                    currentUrl = next.toString();
+                    if (code != 307 && code != 308) {
+                        currentMethod = "GET";
+                        currentBody = null;
+                    }
+                    continue;
+                }
+
+                InputStream in = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
+                byte[] data;
+                if (in == null) {
+                    data = new byte[0];
+                } else {
+                    try (InputStream stream = in) {
+                        data = readLimited(stream, limit);
+                    }
+                }
+                return new HttpResponse(code, data);
+            } finally {
+                if (connection != null) connection.disconnect();
             }
-            return new HttpResponse(code, data);
-        } finally {
-            if (connection != null) connection.disconnect();
         }
+        throw new IOException("Too many HTTP redirects");
     }
 
     private static byte[] readLimited(InputStream in, int limit) throws IOException {
@@ -897,5 +1079,10 @@ final class SubtitleNetwork {
             out.write(buffer, 0, read);
         }
         return out.toByteArray();
+    }
+
+    private static String shortError(Exception e) {
+        String msg = e.getMessage();
+        return msg == null || msg.trim().isEmpty() ? e.getClass().getSimpleName() : msg.trim();
     }
 }
