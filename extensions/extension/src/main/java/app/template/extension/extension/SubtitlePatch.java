@@ -16,6 +16,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.text.InputType;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -33,14 +34,16 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.text.DecimalFormat;
 import java.security.MessageDigest;
+import java.text.DecimalFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -49,22 +52,26 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Morphe subtitle feature integration for Just Player 0.220.
- * All player integration is reflective so the extension does not need to compile
- * against Just Player's private classes.
+ * Morphe subtitle feature integration for Just Player.
+ * Uses Morphe PatchInterfaces (SubtitlePlayerBridge / SubtitlePrefsBridge) to avoid
+ * hardcoded R8-obfuscated class/field/method names.
  */
 @SuppressWarnings({"unused", "deprecation"})
 public final class SubtitlePatch {
 
+    private static final String TAG = "MorpheSubtitles";
     private static final int REQUEST_PICK_SUBTITLE = 0x5A31;
     private static final long MAX_FILE_BYTES = 12L * 1024L * 1024L;
+
     private static final String PREFIX_SUBTITLE_URI = "subtitle_uri_";
     private static final String PREFIX_SUBTITLE_BASE = "subtitle_base_";
     private static final String PREFIX_TRACK = "subtitle_track_";
     private static final String PREFIX_DELAY = "subtitle_delay_";
-    private static final String PREFIX_SIZE = "subtitle_size_";
-    private static final String PREFIX_COLOR = "subtitle_color_";
-    private static final String PREFIX_POSITION = "subtitle_position_";
+
+    // Global appearance keys so user customizations survive rotation, PiP, and across videos.
+    private static final String KEY_STYLE_SIZE = "global_subtitle_size";
+    private static final String KEY_STYLE_COLOR = "global_subtitle_color";
+    private static final String KEY_STYLE_POSITION = "global_subtitle_position";
 
     private static final WeakHashMap<Activity, ImageButton> BUTTONS = new WeakHashMap<>();
     private static final WeakHashMap<Activity, Object> TRACK_PLAYERS = new WeakHashMap<>();
@@ -76,17 +83,14 @@ public final class SubtitlePatch {
     private SubtitlePatch() {
     }
 
-    // Called from PlayerActivity.onCreate(). The view tree is not ready at this point,
-    // so attach the extra control after the stock subtitle control has been inflated.
     public static void install(Activity activity) {
-        if (activity == null || activity.isFinishing()) return;
+        if (isActivityDead(activity)) return;
         final View decor = activity.getWindow().getDecorView();
         final int[] attempts = {0};
         Runnable attach = new Runnable() {
-            @Override public void run() {
-                if (activity.isFinishing() || (Build.VERSION.SDK_INT >= 17 && activity.isDestroyed())) {
-                    return;
-                }
+            @Override
+            public void run() {
+                if (isActivityDead(activity)) return;
                 if (installButton(activity)) return;
                 if (++attempts[0] < 35) decor.postDelayed(this, 350L);
             }
@@ -157,11 +161,8 @@ public final class SubtitlePatch {
         }
     }
 
-    // PlayerActivity.initializePlayer() is the obfuscated method h() in v0.220.
-    // This runs before the stock MediaItem is constructed, so a remembered external
-    // subtitle URI can be put back into the player's own Prefs object first.
     public static void onInitializePlayer(Activity activity) {
-        if (activity == null) return;
+        if (isActivityDead(activity)) return;
         detachTrackObserver(activity);
         String video = currentVideoKey(activity);
         if (video == null) return;
@@ -172,9 +173,6 @@ public final class SubtitlePatch {
         if (savedUri != null && !savedUri.isEmpty()) {
             Uri uri = Uri.parse(savedUri);
             if (isReadableUri(activity, uri)) {
-                // Keep a remembered external file available as a track, but honour
-                // an explicit Off choice. A remembered embedded-track key can still
-                // be restored after the external track is made available again.
                 if ("#none".equals(savedTrack)) {
                     if (currentSubtitleUri(activity) != null) updatePrefsSubtitle(activity, null);
                 } else {
@@ -190,8 +188,6 @@ public final class SubtitlePatch {
                         .remove(PREFIX_TRACK + video).apply();
             }
         } else {
-            // A subtitle supplied by Android's VIEW/SEND intent should also become
-            // remembered for this video, even if it was not selected through our menu.
             Uri current = currentSubtitleUri(activity);
             if (current != null && isReadableUri(activity, current)
                     && !"#none".equals(savedTrack)) {
@@ -200,8 +196,13 @@ public final class SubtitlePatch {
             }
         }
 
-        MAIN.postDelayed(() -> attachTrackObserver(activity, video, 0), 1100L);
-        MAIN.postDelayed(() -> applySubtitleStyle(activity), 1500L);
+        MAIN.postDelayed(() -> attachTrackObserver(activity, video, 0), 700L);
+        MAIN.postDelayed(() -> applySubtitleStyle(activity), 900L);
+    }
+
+    // Hooked at the end of PlayerActivity.updateSubtitleStyle(Context) and setSubtitleTextSize(int).
+    public static void onSubtitleStyleApplied(Activity activity) {
+        applySubtitleStyle(activity);
     }
 
     private static void detachTrackObserver(Activity activity) {
@@ -217,17 +218,16 @@ public final class SubtitlePatch {
         }
     }
 
-    // Player tracks are observed through Media3's public Player.Listener interface.
-    // The APK's PlayerActivity.setSelectedTracks helper is removed/renamed by R8,
-    // so the extension works with TrackSelectionParameters directly instead.
     private static void attachTrackObserver(Activity activity, String video, int attempt) {
-        if (activity == null || activity.isFinishing()) return;
+        if (isActivityDead(activity)) return;
         try {
-            Object playerView = getFieldValue(activity, "k"); // v0.220 PlayerActivity.playerView
+            Object playerView = getPlayerView(activity);
             if (playerView == null) return;
-            Object player = playerView.getClass().getMethod("getPlayer").invoke(playerView);
+            Object player = getPlayerFromView(playerView);
             if (player == null) {
-                if (attempt < 20) MAIN.postDelayed(() -> attachTrackObserver(activity, video, attempt + 1), 350L);
+                if (attempt < 20) {
+                    MAIN.postDelayed(() -> attachTrackObserver(activity, video, attempt + 1), 350L);
+                }
                 return;
             }
 
@@ -273,14 +273,11 @@ public final class SubtitlePatch {
             TRACK_PLAYERS.put(activity, player);
             TRACK_LISTENERS.put(activity, listener);
             TRACK_VIDEO_KEYS.put(activity, video);
-            if (!restoreTrackSelection(activity, player, video, 0)) {
-                // A saved track may not be available until the media tracks are populated.
-                // The onTracksChanged listener will retry when they arrive.
-            } else {
+            if (restoreTrackSelection(activity, player, video, 0)) {
                 captureSelectedTrack(activity, player, video);
             }
         } catch (Exception e) {
-            android.util.Log.w("MorpheSubtitles", "Could not observe Media3 subtitle tracks", e);
+            Log.w(TAG, "Could not observe Media3 subtitle tracks", e);
         }
     }
 
@@ -298,7 +295,6 @@ public final class SubtitlePatch {
     }
 
     private static final class SubtitleTrack {
-        Object group;
         Object mediaTrackGroup;
         int index;
         boolean selected;
@@ -316,7 +312,6 @@ public final class SubtitlePatch {
             int length = getGroupLength(group);
             for (int i = 0; i < length; i++) {
                 SubtitleTrack item = new SubtitleTrack();
-                item.group = group;
                 item.mediaTrackGroup = group.getClass().getMethod("getMediaTrackGroup").invoke(group);
                 item.index = i;
                 item.selected = Boolean.TRUE.equals(group.getClass()
@@ -383,13 +378,13 @@ public final class SubtitlePatch {
             }
             prefs.edit().putString(PREFIX_TRACK + video, selected).apply();
         } catch (Exception e) {
-            android.util.Log.w("MorpheSubtitles", "Could not remember selected subtitle track", e);
+            Log.w(TAG, "Could not remember selected subtitle track", e);
         }
     }
 
     private static boolean restoreTrackSelection(Activity activity, Object player,
-                                                  String video, int attempt) {
-        if (activity == null || player == null || video == null || attempt > 16) return false;
+                                                 String video, int attempt) {
+        if (isActivityDead(activity) || player == null || video == null || attempt > 16) return false;
         String saved = SubtitleNetwork.prefs(activity).getString(PREFIX_TRACK + video, null);
         if (saved == null || "#external".equals(saved)) return true;
         if (saved.equals(RESTORED_TRACKS.get(activity))) return true;
@@ -411,10 +406,9 @@ public final class SubtitlePatch {
                     return true;
                 }
             }
-            // Do not silently substitute a different language/track if this file changed.
             return false;
         } catch (Exception e) {
-            android.util.Log.w("MorpheSubtitles", "Could not restore embedded subtitle", e);
+            Log.w(TAG, "Could not restore embedded subtitle", e);
             RESTORED_TRACKS.remove(activity);
             return false;
         }
@@ -454,12 +448,10 @@ public final class SubtitlePatch {
         setPlayerTrackSelectionParameters(player, updated);
     }
 
-    // Hooked into PlayerActivity.onActivityResult() for our private SAF request code.
-    // Return true to tell the injected code to skip the stock onActivityResult body.
     public static boolean handleActivityResult(Activity activity, int requestCode,
                                                int resultCode, Intent data) {
         if (requestCode != REQUEST_PICK_SUBTITLE) return false;
-        if (activity == null) return true;
+        if (isActivityDead(activity)) return true;
         if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();
             try {
@@ -473,6 +465,7 @@ public final class SubtitlePatch {
     }
 
     private static void showMainMenu(Activity activity) {
+        if (isActivityDead(activity)) return;
         final String[] items = {
                 "Search online subtitles",
                 "Open subtitle file",
@@ -482,7 +475,7 @@ public final class SubtitlePatch {
                 "API keys and Stremio addons",
                 "Use saved subtitle for this video"
         };
-        new AlertDialog.Builder(activity)
+        dialogBuilder(activity)
                 .setTitle("Subtitles")
                 .setItems(items, (dialog, which) -> {
                     switch (which) {
@@ -518,7 +511,7 @@ public final class SubtitlePatch {
     private static void showSearchPrompt(Activity activity) {
         LinearLayout layout = vertical(activity);
         TextView label = new TextView(activity);
-        label.setText("Movie or series name");
+        label.setText("Movie or series name (optional: S01E02, year)");
         layout.addView(label);
         EditText title = new EditText(activity);
         title.setSingleLine(true);
@@ -528,7 +521,7 @@ public final class SubtitlePatch {
         layout.addView(title);
 
         TextView languageLabel = new TextView(activity);
-        languageLabel.setText("Subtitle language code (en, hi, ur, fr…)");
+        languageLabel.setText("Subtitle language code (en, pt-br, hi, ur, fr…)");
         languageLabel.setPadding(0, dp(activity, 10), 0, 0);
         layout.addView(languageLabel);
         EditText language = new EditText(activity);
@@ -538,7 +531,7 @@ public final class SubtitlePatch {
         language.setText(deviceLanguage == null || deviceLanguage.isEmpty() ? "en" : deviceLanguage);
         layout.addView(language);
 
-        new AlertDialog.Builder(activity)
+        dialogBuilder(activity)
                 .setTitle("Find subtitles")
                 .setView(wrapScroll(activity, layout))
                 .setNegativeButton("Cancel", null)
@@ -556,33 +549,37 @@ public final class SubtitlePatch {
     }
 
     private static void searchOnline(Activity activity, String query, String language) {
-        ProgressDialog progress = new ProgressDialog(activity);
-        progress.setMessage("Identifying video and searching subtitle providers…");
-        progress.setCancelable(false);
-        progress.show();
-
+        ProgressDialog progress = showProgress(activity, "Identifying video and searching subtitle providers…");
         final Activity owner = activity;
         new Thread(() -> {
             SubtitleNetwork.Identity identity;
-            java.util.List<SubtitleNetwork.Result> results = new java.util.ArrayList<>();
+            SubtitleNetwork.SearchResponse response = new SubtitleNetwork.SearchResponse();
             String failure = null;
             try {
                 identity = SubtitleNetwork.identify(owner, detectedFilename(owner), query, language);
-                results = SubtitleNetwork.search(owner, identity, language);
-                if (results.isEmpty()) failure = "No subtitles found. Check your API keys, addon URLs, title and language.";
+                response = SubtitleNetwork.search(owner, identity, language);
+                if (response.results.isEmpty()) {
+                    if (!response.errors.isEmpty()) {
+                        StringBuilder sb = new StringBuilder("No subtitles found.\n\nProvider errors:\n");
+                        for (String err : response.errors) sb.append("• ").append(err).append('\n');
+                        failure = sb.toString().trim();
+                    } else {
+                        failure = "No subtitles found. Check your API keys, addon URLs, title and language.";
+                    }
+                }
             } catch (Exception e) {
                 identity = SubtitleNetwork.parseFilename(query);
                 failure = "Subtitle search failed: " + safeMessage(e);
-                android.util.Log.e("MorpheSubtitles", "Search failed", e);
+                Log.e(TAG, "Search failed", e);
             }
             final SubtitleNetwork.Identity finalIdentity = identity;
-            final java.util.List<SubtitleNetwork.Result> finalResults = results;
+            final List<SubtitleNetwork.Result> finalResults = response.results;
             final String finalFailure = failure;
             MAIN.post(() -> {
-                if (progress.isShowing()) progress.dismiss();
-                if (owner.isFinishing()) return;
+                safeDismiss(progress);
+                if (isActivityDead(owner)) return;
                 if (finalResults.isEmpty()) {
-                    new AlertDialog.Builder(owner).setTitle("Subtitles")
+                    dialogBuilder(owner).setTitle("Subtitles")
                             .setMessage(finalFailure == null ? "No subtitles found." : finalFailure)
                             .setPositiveButton("OK", null)
                             .setNeutralButton("API settings", (d, w) -> showApiSettings(owner))
@@ -595,14 +592,14 @@ public final class SubtitlePatch {
     }
 
     private static void showSearchResults(Activity activity, SubtitleNetwork.Identity identity,
-                                          java.util.List<SubtitleNetwork.Result> results) {
+                                          List<SubtitleNetwork.Result> results) {
         CharSequence[] labels = new CharSequence[results.size()];
         for (int i = 0; i < results.size(); i++) labels[i] = results.get(i).label();
         String heading = identity == null ? "Subtitles" : identity.title
                 + (identity.year == null ? "" : " (" + identity.year + ")")
                 + (identity.series && identity.season != null && identity.episode != null
                 ? " · S" + twoDigits(identity.season) + "E" + twoDigits(identity.episode) : "");
-        new AlertDialog.Builder(activity)
+        dialogBuilder(activity)
                 .setTitle(heading)
                 .setItems(labels, (d, which) -> downloadAndAttach(activity, results.get(which)))
                 .setNegativeButton("Close", null)
@@ -610,10 +607,7 @@ public final class SubtitlePatch {
     }
 
     private static void downloadAndAttach(Activity activity, SubtitleNetwork.Result result) {
-        ProgressDialog progress = new ProgressDialog(activity);
-        progress.setMessage("Downloading subtitle from " + result.provider + "…");
-        progress.setCancelable(false);
-        progress.show();
+        ProgressDialog progress = showProgress(activity, "Downloading subtitle from " + result.provider + "…");
         new Thread(() -> {
             byte[] bytes = null;
             String error = null;
@@ -622,25 +616,25 @@ public final class SubtitlePatch {
                 if (bytes == null || bytes.length == 0) error = "The provider did not return a subtitle file.";
             } catch (Exception e) {
                 error = "Download failed: " + safeMessage(e);
-                android.util.Log.e("MorpheSubtitles", "Download failed", e);
+                Log.e(TAG, "Download failed", e);
             }
             final byte[] data = bytes;
             final String finalError = error;
             MAIN.post(() -> {
-                if (progress.isShowing()) progress.dismiss();
-                if (activity.isFinishing()) return;
+                safeDismiss(progress);
+                if (isActivityDead(activity)) return;
                 if (data == null) {
                     toast(activity, finalError == null ? "Download failed" : finalError);
                     return;
                 }
                 String ext = result.extension == null || "zip".equalsIgnoreCase(result.extension)
                         ? "srt" : result.extension;
-                Uri uri = writeSubtitle(activity, data, ext, result.release);
+                Uri uri = writeSubtitle(activity, data, ext, result.release, result.language);
                 if (uri == null) {
                     toast(activity, "Could not save downloaded subtitle");
                     return;
                 }
-                attachExternalSubtitle(activity, uri, result.provider + " subtitle");
+                attachExternalSubtitle(activity, uri, result.provider + " subtitle", result.language);
             });
         }, "MorpheSubtitleDownload").start();
     }
@@ -648,12 +642,18 @@ public final class SubtitlePatch {
     private static void showApiSettings(Activity activity) {
         SharedPreferences prefs = SubtitleNetwork.prefs(activity);
         LinearLayout layout = vertical(activity);
-        EditText tmdb = addSettingField(activity, layout, "TMDB API key", prefs.getString(SubtitleNetwork.TMDB_KEY, ""), true);
-        EditText opens = addSettingField(activity, layout, "OpenSubtitles API key", prefs.getString(SubtitleNetwork.OPENSUBTITLES_KEY, ""), true);
-        EditText osUser = addSettingField(activity, layout, "OpenSubtitles username (optional)", prefs.getString(SubtitleNetwork.OPENSUBTITLES_USER, ""), false);
-        EditText osPassword = addSettingField(activity, layout, "OpenSubtitles password (optional)", prefs.getString(SubtitleNetwork.OPENSUBTITLES_PASSWORD, ""), true);
-        EditText subdl = addSettingField(activity, layout, "SubDL API key", prefs.getString(SubtitleNetwork.SUBDL_KEY, ""), true);
-        EditText wyzie = addSettingField(activity, layout, "Wyzie API key", prefs.getString(SubtitleNetwork.WYZIE_KEY, ""), true);
+        EditText tmdb = addSettingField(activity, layout, "TMDB API key",
+                prefs.getString(SubtitleNetwork.TMDB_KEY, ""), true);
+        EditText opens = addSettingField(activity, layout, "OpenSubtitles API key",
+                prefs.getString(SubtitleNetwork.OPENSUBTITLES_KEY, ""), true);
+        EditText osUser = addSettingField(activity, layout, "OpenSubtitles username (optional)",
+                prefs.getString(SubtitleNetwork.OPENSUBTITLES_USER, ""), false);
+        EditText osPassword = addSettingField(activity, layout, "OpenSubtitles password (optional)",
+                prefs.getString(SubtitleNetwork.OPENSUBTITLES_PASSWORD, ""), true);
+        EditText subdl = addSettingField(activity, layout, "SubDL API key",
+                prefs.getString(SubtitleNetwork.SUBDL_KEY, ""), true);
+        EditText wyzie = addSettingField(activity, layout, "Wyzie API key",
+                prefs.getString(SubtitleNetwork.WYZIE_KEY, ""), true);
 
         TextView addonLabel = new TextView(activity);
         addonLabel.setText("Stremio addon URLs (one per line, maximum 5). A default OpenSubtitles addon is used when empty.");
@@ -667,7 +667,7 @@ public final class SubtitlePatch {
         addons.setText(prefs.getString(SubtitleNetwork.ADDONS, "https://opensubtitles-v3.strem.io"));
         layout.addView(addons);
 
-        new AlertDialog.Builder(activity)
+        dialogBuilder(activity)
                 .setTitle("Subtitle providers and API keys")
                 .setView(wrapScroll(activity, layout))
                 .setNegativeButton("Cancel", null)
@@ -714,9 +714,9 @@ public final class SubtitlePatch {
         input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         input.setHint("For example: 1.5 or -0.5");
         input.setText(new DecimalFormat("0.###").format(current / 1000.0));
-        new AlertDialog.Builder(activity)
+        dialogBuilder(activity)
                 .setTitle("Subtitle delay (seconds)")
-                .setMessage("Positive values display subtitles later; negative values display them earlier. This adjusts external SRT/VTT/ASS files. Embedded subtitles cannot be shifted by this patch.")
+                .setMessage("Positive values display subtitles later; negative values display them earlier. Adjusts external SRT/VTT/ASS/SSA files.")
                 .setView(input)
                 .setNegativeButton("Cancel", null)
                 .setNeutralButton("Reset", (d, w) -> applyDelay(activity, 0L))
@@ -746,10 +746,7 @@ public final class SubtitlePatch {
         }
         Uri base = Uri.parse(baseString);
         final long amount = delayMs;
-        ProgressDialog progress = new ProgressDialog(activity);
-        progress.setMessage("Applying subtitle delay…");
-        progress.setCancelable(false);
-        progress.show();
+        ProgressDialog progress = showProgress(activity, "Applying subtitle delay…");
         new Thread(() -> {
             Uri adjusted = null;
             String error = null;
@@ -757,30 +754,34 @@ public final class SubtitlePatch {
                 byte[] original = normalizeSubtitleText(readUri(activity, base));
                 String ext = extension(activity, base);
                 byte[] result = shiftSubtitle(original, ext, amount);
-                if (result == null) throw new IllegalArgumentException("Unsupported subtitle format");
-                adjusted = writeSubtitle(activity, result, ext, "delayed subtitle");
+                if (result == null) {
+                    throw new IllegalArgumentException(
+                            "Delay only supports external SRT, VTT, ASS, or SSA subtitles");
+                }
+                adjusted = writeSubtitle(activity, result, ext, "delayed_subtitle", null);
                 if (adjusted == null) throw new IllegalStateException("Could not save adjusted subtitle");
+                cleanupOldSubtitles(activity, video, base, adjusted);
             } catch (Exception e) {
                 error = safeMessage(e);
             }
             final Uri finalUri = adjusted;
             final String finalError = error;
             MAIN.post(() -> {
-                if (progress.isShowing()) progress.dismiss();
-                if (activity.isFinishing()) return;
+                safeDismiss(progress);
+                if (isActivityDead(activity)) return;
                 if (finalUri == null) {
                     toast(activity, finalError == null ? "Could not apply delay" : finalError);
                     return;
                 }
                 prefs.edit().putLong(PREFIX_DELAY + video, amount).apply();
-                attachPreparedSubtitle(activity, finalUri, base, "Subtitle delay applied");
+                attachPreparedSubtitle(activity, finalUri, base, "Subtitle delay applied", true);
             });
         }, "MorpheSubtitleDelay").start();
     }
 
     private static void showAppearanceMenu(Activity activity) {
         String[] items = {"Text size", "Text colour", "Vertical position", "Reset appearance"};
-        new AlertDialog.Builder(activity).setTitle("Subtitle appearance")
+        dialogBuilder(activity).setTitle("Subtitle appearance")
                 .setItems(items, (d, which) -> {
                     switch (which) {
                         case 0: chooseSize(activity); break;
@@ -793,80 +794,77 @@ public final class SubtitlePatch {
     }
 
     private static void chooseSize(Activity activity) {
-        String video = currentVideoKey(activity);
-        if (video == null) return;
         SharedPreferences prefs = SubtitleNetwork.prefs(activity);
-        int current = prefs.getInt(PREFIX_SIZE + video, 100);
+        int current = prefs.getInt(KEY_STYLE_SIZE, 100);
         String[] values = {"75%", "90%", "100%", "110%", "125%", "140%", "160%"};
         int[] numbers = {75, 90, 100, 110, 125, 140, 160};
         int selected = 2;
         for (int i = 0; i < numbers.length; i++) if (numbers[i] == current) selected = i;
-        final int initial = selected;
-        new AlertDialog.Builder(activity).setTitle("Subtitle text size")
-                .setSingleChoiceItems(values, initial, (d, w) -> {
-                    prefs.edit().putInt(PREFIX_SIZE + video, numbers[w]).apply();
+        dialogBuilder(activity).setTitle("Subtitle text size")
+                .setSingleChoiceItems(values, selected, (d, w) -> {
+                    prefs.edit().putInt(KEY_STYLE_SIZE, numbers[w]).apply();
                     d.dismiss();
                     applySubtitleStyle(activity);
                 }).setNegativeButton("Cancel", null).show();
     }
 
     private static void chooseColor(Activity activity) {
-        String video = currentVideoKey(activity);
-        if (video == null) return;
         SharedPreferences prefs = SubtitleNetwork.prefs(activity);
         String[] labels = {"White", "Yellow", "Cyan", "Green"};
         int[] colors = {Color.WHITE, Color.YELLOW, Color.CYAN, Color.GREEN};
-        int current = prefs.getInt(PREFIX_COLOR + video, Color.WHITE);
+        int current = prefs.getInt(KEY_STYLE_COLOR, Color.WHITE);
         int selected = 0;
         for (int i = 0; i < colors.length; i++) if (colors[i] == current) selected = i;
-        new AlertDialog.Builder(activity).setTitle("Subtitle text colour")
+        dialogBuilder(activity).setTitle("Subtitle text colour")
                 .setSingleChoiceItems(labels, selected, (d, w) -> {
-                    prefs.edit().putInt(PREFIX_COLOR + video, colors[w]).apply();
+                    prefs.edit().putInt(KEY_STYLE_COLOR, colors[w]).apply();
                     d.dismiss();
                     applySubtitleStyle(activity);
                 }).setNegativeButton("Cancel", null).show();
     }
 
     private static void choosePosition(Activity activity) {
-        String video = currentVideoKey(activity);
-        if (video == null) return;
         SharedPreferences prefs = SubtitleNetwork.prefs(activity);
-        int current = prefs.getInt(PREFIX_POSITION + video, 8);
+        int current = prefs.getInt(KEY_STYLE_POSITION, 8);
         String[] labels = {"Near bottom", "Low", "Middle", "High"};
         int[] values = {4, 8, 16, 25};
         int selected = 1;
         for (int i = 0; i < values.length; i++) if (values[i] == current) selected = i;
-        new AlertDialog.Builder(activity).setTitle("Subtitle vertical position")
+        dialogBuilder(activity).setTitle("Subtitle vertical position")
                 .setSingleChoiceItems(labels, selected, (d, w) -> {
-                    prefs.edit().putInt(PREFIX_POSITION + video, values[w]).apply();
+                    prefs.edit().putInt(KEY_STYLE_POSITION, values[w]).apply();
                     d.dismiss();
                     applySubtitleStyle(activity);
                 }).setNegativeButton("Cancel", null).show();
     }
 
     private static void resetAppearance(Activity activity) {
-        String video = currentVideoKey(activity);
-        if (video == null) return;
         SubtitleNetwork.prefs(activity).edit()
-                .remove(PREFIX_SIZE + video).remove(PREFIX_COLOR + video)
-                .remove(PREFIX_POSITION + video).apply();
+                .remove(KEY_STYLE_SIZE)
+                .remove(KEY_STYLE_COLOR)
+                .remove(KEY_STYLE_POSITION)
+                .apply();
         applySubtitleStyle(activity);
     }
 
     private static void applySubtitleStyle(Activity activity) {
-        if (activity == null || activity.isFinishing()) return;
+        if (isActivityDead(activity)) return;
+        SharedPreferences prefs = SubtitleNetwork.prefs(activity);
+        boolean hasCustom = prefs.contains(KEY_STYLE_SIZE)
+                || prefs.contains(KEY_STYLE_COLOR)
+                || prefs.contains(KEY_STYLE_POSITION);
+        if (!hasCustom) return;
+
         try {
-            Object playerView = getFieldValue(activity, "k"); // Just Player 0.220 obfuscated PlayerView field
+            Object playerView = getPlayerView(activity);
             if (playerView == null) return;
             Method getSubtitleView = playerView.getClass().getMethod("getSubtitleView");
             Object subtitleView = getSubtitleView.invoke(playerView);
             if (subtitleView == null) return;
 
-            String video = currentVideoKey(activity);
-            SharedPreferences prefs = SubtitleNetwork.prefs(activity);
-            int size = video == null ? 100 : prefs.getInt(PREFIX_SIZE + video, 100);
-            int color = video == null ? Color.WHITE : prefs.getInt(PREFIX_COLOR + video, Color.WHITE);
-            int position = video == null ? 8 : prefs.getInt(PREFIX_POSITION + video, 8);
+            int size = prefs.getInt(KEY_STYLE_SIZE, 100);
+            int color = prefs.getInt(KEY_STYLE_COLOR, Color.WHITE);
+            int position = prefs.getInt(KEY_STYLE_POSITION, 8);
 
             try {
                 Field baseField = subtitleView.getClass().getField("DEFAULT_TEXT_SIZE_FRACTION");
@@ -896,24 +894,21 @@ public final class SubtitlePatch {
                         Color.TRANSPARENT, outlineType, Color.BLACK, Typeface.DEFAULT_BOLD);
                 subtitleView.getClass().getMethod("setStyle", styleClass).invoke(subtitleView, style);
             } catch (Exception ignored) {
-                // The system caption style remains as the fallback.
             }
         } catch (Exception e) {
-            android.util.Log.w("MorpheSubtitles", "Could not apply subtitle appearance", e);
+            Log.w(TAG, "Could not apply subtitle appearance", e);
         }
     }
 
     private static void turnSubtitlesOff(Activity activity) {
         String video = currentVideoKey(activity);
         if (video != null) {
-            // Preserve the remembered external subtitle so the user can restore it.
             SubtitleNetwork.prefs(activity).edit()
                     .putString(PREFIX_TRACK + video, "#none")
                     .apply();
         }
         try {
-            updatePrefsSubtitle(activity, null);
-            restartPlayer(activity);
+            reloadWithSubtitle(activity, null, true);
         } catch (Exception e) {
             toast(activity, "Could not disable the subtitle track");
         }
@@ -934,16 +929,17 @@ public final class SubtitlePatch {
             return;
         }
         prefs.edit().putString(PREFIX_TRACK + video, "#external").apply();
-        updatePrefsSubtitle(activity, uri);
-        restartPlayer(activity);
+        reloadWithSubtitle(activity, uri, true);
     }
 
     private static void attachExternalSubtitle(Activity activity, Uri source, String sourceName) {
-        if (source == null) return;
-        ProgressDialog progress = new ProgressDialog(activity);
-        progress.setMessage("Preparing subtitle…");
-        progress.setCancelable(false);
-        progress.show();
+        attachExternalSubtitle(activity, source, sourceName, null);
+    }
+
+    private static void attachExternalSubtitle(Activity activity, Uri source,
+                                               String sourceName, String languageTag) {
+        if (source == null || isActivityDead(activity)) return;
+        ProgressDialog progress = showProgress(activity, "Preparing subtitle…");
         new Thread(() -> {
             Uri playable = null;
             Uri base = null;
@@ -951,13 +947,20 @@ public final class SubtitlePatch {
             try {
                 byte[] bytes = normalizeSubtitleText(readUri(activity, source));
                 String ext = extension(activity, source);
-                base = writeSubtitle(activity, bytes, ext, sourceName + " original");
+                base = writeSubtitle(activity, bytes, ext, sourceName + "_original", languageTag);
                 if (base == null) throw new IllegalStateException("Could not copy subtitle");
                 String video = currentVideoKey(activity);
                 long delay = video == null ? 0L : SubtitleNetwork.prefs(activity).getLong(PREFIX_DELAY + video, 0L);
-                byte[] shifted = shiftSubtitle(bytes, ext, delay);
-                playable = writeSubtitle(activity, shifted, ext, sourceName);
+                byte[] shifted = delay == 0L ? bytes : shiftSubtitle(bytes, ext, delay);
+                if (shifted == null) {
+                    shifted = bytes;
+                    if (video != null) {
+                        SubtitleNetwork.prefs(activity).edit().putLong(PREFIX_DELAY + video, 0L).apply();
+                    }
+                }
+                playable = writeSubtitle(activity, shifted, ext, sourceName, languageTag);
                 if (playable == null) throw new IllegalStateException("Could not prepare subtitle");
+                cleanupOldSubtitles(activity, video, base, playable);
             } catch (Exception e) {
                 error = safeMessage(e);
             }
@@ -965,18 +968,20 @@ public final class SubtitlePatch {
             final Uri finalBase = base;
             final String finalError = error;
             MAIN.post(() -> {
-                if (progress.isShowing()) progress.dismiss();
-                if (activity.isFinishing()) return;
+                safeDismiss(progress);
+                if (isActivityDead(activity)) return;
                 if (finalPlayable == null) {
                     toast(activity, finalError == null ? "Could not prepare subtitle" : finalError);
                     return;
                 }
-                attachPreparedSubtitle(activity, finalPlayable, finalBase, "Subtitle loaded");
+                boolean hasActivePlayer = getPlayerFromView(getPlayerView(activity)) != null;
+                attachPreparedSubtitle(activity, finalPlayable, finalBase, "Subtitle loaded", hasActivePlayer);
             });
         }, "MorpheSubtitleFile").start();
     }
 
-    private static void attachPreparedSubtitle(Activity activity, Uri playable, Uri base, String message) {
+    private static void attachPreparedSubtitle(Activity activity, Uri playable, Uri base,
+                                               String message, boolean reloadNow) {
         String video = currentVideoKey(activity);
         if (video != null) {
             SharedPreferences.Editor e = SubtitleNetwork.prefs(activity).edit()
@@ -985,35 +990,48 @@ public final class SubtitlePatch {
             if (base != null) e.putString(PREFIX_SUBTITLE_BASE + video, base.toString());
             e.apply();
         }
-        updatePrefsSubtitle(activity, playable);
-        restartPlayer(activity);
+        reloadWithSubtitle(activity, playable, reloadNow);
         toast(activity, message);
     }
 
-    private static void updatePrefsSubtitle(Activity activity, Uri uri) {
-        try {
-            // In the release DEX, PlayerActivity.mPrefs is field n and
-            // Prefs.updateSubtitle(Uri) is method f(Uri).
-            Object prefs = getFieldValue(activity, "n");
-            getMethod(prefs.getClass(), "f", Uri.class).invoke(prefs, new Object[]{uri});
-        } catch (Exception e) {
-            android.util.Log.e("MorpheSubtitles", "Could not attach subtitle to PlayerActivity", e);
+    private static void reloadWithSubtitle(Activity activity, Uri uri, boolean reloadNow) {
+        if (!(activity instanceof SubtitlePlayerBridge)) {
+            updatePrefsSubtitle(activity, uri);
+            return;
         }
-    }
-
-    private static void restartPlayer(Activity activity) {
+        SubtitlePlayerBridge bridge = (SubtitlePlayerBridge) activity;
         try {
-            Method initialize = activity.getClass().getDeclaredMethod("h"); // initializePlayer() in Just Player 0.220
-            initialize.setAccessible(true);
-            initialize.invoke(activity);
-            MAIN.postDelayed(() -> applySubtitleStyle(activity), 900L);
+            if (reloadNow) {
+                Object player = getPlayerFromView(bridge.patch_getPlayerView());
+                if (player != null) {
+                    // Saves playback position/speed/audio track and releases ExoPlayer cleanly.
+                    bridge.patch_releasePlayer(true);
+                }
+                updatePrefsSubtitle(activity, uri);
+                bridge.patch_initializePlayer();
+                MAIN.postDelayed(() -> applySubtitleStyle(activity), 900L);
+            } else {
+                updatePrefsSubtitle(activity, uri);
+            }
         } catch (Exception e) {
-            android.util.Log.e("MorpheSubtitles", "Could not reload player with subtitle", e);
+            Log.e(TAG, "Could not reload player with subtitle", e);
             toast(activity, "Subtitle saved; reopen the video to apply it");
         }
     }
 
-    private static Uri writeSubtitle(Context context, byte[] data, String extension, String preferredName) {
+    private static void updatePrefsSubtitle(Activity activity, Uri uri) {
+        try {
+            SubtitlePrefsBridge prefs = getPrefsBridge(activity);
+            if (prefs != null) {
+                prefs.patch_setSubtitleUri(uri);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Could not attach subtitle to PlayerActivity", e);
+        }
+    }
+
+    private static Uri writeSubtitle(Context context, byte[] data, String extension,
+                                     String preferredName, String languageTag) {
         if (data == null || data.length == 0 || data.length > MAX_FILE_BYTES) return null;
         String ext = extension == null ? "srt" : extension.toLowerCase(Locale.ROOT);
         if ("zip".equals(ext)) ext = "srt";
@@ -1022,18 +1040,42 @@ public final class SubtitlePatch {
         if (video == null) video = "current";
         File dir = new File(new File(context.getFilesDir(), "morphe_subtitles"), video);
         if (!dir.exists() && !dir.mkdirs()) return null;
+
         String base = preferredName == null ? "subtitle" : preferredName;
         base = base.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
         if (base.isEmpty()) base = "subtitle";
-        if (base.length() > 70) base = base.substring(0, 70);
-        File file = new File(dir, base + "_" + System.currentTimeMillis() + "." + ext);
+        if (base.length() > 60) base = base.substring(0, 60);
+
+        String langSuffix = "";
+        if (languageTag != null && !languageTag.trim().isEmpty()) {
+            String cleanLang = SubtitleNetwork.canonicalLanguage(languageTag)
+                    .replaceAll("[^a-zA-Z0-9_-]", "");
+            if (!cleanLang.isEmpty()) langSuffix = "." + cleanLang;
+        }
+
+        File file = new File(dir, base + "_" + System.currentTimeMillis() + langSuffix + "." + ext);
         try (FileOutputStream out = new FileOutputStream(file)) {
             out.write(data);
             out.flush();
             return Uri.fromFile(file);
         } catch (Exception e) {
-            android.util.Log.e("MorpheSubtitles", "Could not write subtitle file", e);
+            Log.e(TAG, "Could not write subtitle file", e);
             return null;
+        }
+    }
+
+    private static void cleanupOldSubtitles(Context context, String video, Uri keepA, Uri keepB) {
+        if (context == null || video == null) return;
+        File dir = new File(new File(context.getFilesDir(), "morphe_subtitles"), video);
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        String pathA = keepA != null && "file".equals(keepA.getScheme()) ? keepA.getPath() : null;
+        String pathB = keepB != null && "file".equals(keepB.getScheme()) ? keepB.getPath() : null;
+        for (File file : files) {
+            String path = file.getAbsolutePath();
+            if (path.equals(pathA) || path.equals(pathB)) continue;
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
         }
     }
 
@@ -1060,17 +1102,19 @@ public final class SubtitlePatch {
 
     private static byte[] shiftSubtitle(byte[] data, String extension, long offsetMs) {
         if (data == null) return null;
-        if (offsetMs == 0L) return data;
         String ext = extension == null ? "srt" : extension.toLowerCase(Locale.ROOT);
         if (!("srt".equals(ext) || "vtt".equals(ext) || "ass".equals(ext) || "ssa".equals(ext))) {
-            return data;
+            return null;
         }
+        if (offsetMs == 0L) return data;
         String text = new String(data, StandardCharsets.UTF_8);
-        if (text.indexOf('\u0000') >= 0) return data;
+        if (text.indexOf('\u0000') >= 0) return null;
+
         if ("ass".equals(ext) || "ssa".equals(ext)) {
             StringBuilder output = new StringBuilder();
             String[] lines = text.split("\\r?\\n", -1);
-            Pattern dialogue = Pattern.compile("^(Dialogue:[^,]*,)([^,]+),([^,]+)(,.*)$", Pattern.CASE_INSENSITIVE);
+            Pattern dialogue = Pattern.compile(
+                    "^(Dialogue:[^,]*,)([^,]+),([^,]+)(,.*)$", Pattern.CASE_INSENSITIVE);
             for (int i = 0; i < lines.length; i++) {
                 Matcher m = dialogue.matcher(lines[i]);
                 if (m.matches()) {
@@ -1083,7 +1127,9 @@ public final class SubtitlePatch {
             }
             return output.toString().getBytes(StandardCharsets.UTF_8);
         }
-        Pattern time = Pattern.compile("(?m)(\\d{1,2}:\\d{2}:\\d{2}[,.]\\d{3}|\\d{2}:\\d{2}[,.]\\d{3})\\s*-->\\s*(\\d{1,2}:\\d{2}:\\d{2}[,.]\\d{3}|\\d{2}:\\d{2}[,.]\\d{3})");
+
+        Pattern time = Pattern.compile(
+                "(?m)(\\d{1,2}:\\d{2}:\\d{2}[,.]\\d{3}|\\d{2}:\\d{2}[,.]\\d{3})\\s*-->\\s*(\\d{1,2}:\\d{2}:\\d{2}[,.]\\d{3}|\\d{2}:\\d{2}[,.]\\d{3})");
         Matcher matcher = time.matcher(text);
         StringBuffer output = new StringBuffer();
         while (matcher.find()) {
@@ -1097,7 +1143,7 @@ public final class SubtitlePatch {
 
     private static String shiftAssTime(String time, long offsetMs) {
         try {
-            String[] h = time.split(":");
+            String[] h = time.trim().split(":");
             int hours = Integer.parseInt(h[0]);
             int minutes = Integer.parseInt(h[1]);
             String[] sec = h[2].split("\\.");
@@ -1110,7 +1156,9 @@ public final class SubtitlePatch {
             long ss = (total / 1000L) % 60;
             long cc = (total % 1000L) / 10L;
             return String.format(Locale.ROOT, "%d:%02d:%02d.%02d", hh, mm, ss, cc);
-        } catch (Exception e) { return time; }
+        } catch (Exception e) {
+            return time;
+        }
     }
 
     private static String shiftClockTime(String time, long offsetMs) {
@@ -1130,10 +1178,11 @@ public final class SubtitlePatch {
             long minutes = (total / 60000L) % 60;
             long seconds = (total / 1000L) % 60;
             long millis = total % 1000L;
-            if (parts.length == 3) {
-                return String.format(Locale.ROOT, "%02d:%02d:%02d%c%03d", hours, minutes, seconds, separator, millis);
+            if (parts.length == 3 || hours > 0) {
+                return String.format(Locale.ROOT, "%02d:%02d:%02d%c%03d",
+                        hours, minutes, seconds, separator, millis);
             }
-            return String.format(Locale.ROOT, "%02d:%02d%c%03d", (total / 60000L), seconds, separator, millis);
+            return String.format(Locale.ROOT, "%02d:%02d%c%03d", minutes, seconds, separator, millis);
         } catch (Exception e) {
             return time;
         }
@@ -1153,18 +1202,18 @@ public final class SubtitlePatch {
         if (bytes == null || bytes.length == 0) return bytes;
         try {
             String text;
-            if (bytes.length >= 2 && (bytes[0] == (byte) 0xFF && bytes[1] == (byte) 0xFE
-                    || bytes[0] == (byte) 0xFE && bytes[1] == (byte) 0xFF)) {
+            if (bytes.length >= 2 && ((bytes[0] == (byte) 0xFF && bytes[1] == (byte) 0xFE)
+                    || (bytes[0] == (byte) 0xFE && bytes[1] == (byte) 0xFF))) {
                 text = new String(bytes, StandardCharsets.UTF_16);
             } else {
                 int offset = bytes.length >= 3 && bytes[0] == (byte) 0xEF
                         && bytes[1] == (byte) 0xBB && bytes[2] == (byte) 0xBF ? 3 : 0;
-                byte[] content = offset == 0 ? bytes : java.util.Arrays.copyOfRange(bytes, offset, bytes.length);
+                byte[] content = offset == 0 ? bytes : Arrays.copyOfRange(bytes, offset, bytes.length);
                 try {
                     text = StandardCharsets.UTF_8.newDecoder()
-                            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
-                            .decode(java.nio.ByteBuffer.wrap(content)).toString();
+                            .onMalformedInput(CodingErrorAction.REPORT)
+                            .onUnmappableCharacter(CodingErrorAction.REPORT)
+                            .decode(ByteBuffer.wrap(content)).toString();
                 } catch (Exception invalidUtf8) {
                     text = new String(content, Charset.forName("windows-1252"));
                 }
@@ -1187,38 +1236,61 @@ public final class SubtitlePatch {
         }
     }
 
-    private static Uri currentSubtitleUri(Activity activity) {
+    private static View getPlayerView(Activity activity) {
+        if (activity instanceof SubtitlePlayerBridge) {
+            return ((SubtitlePlayerBridge) activity).patch_getPlayerView();
+        }
+        return null;
+    }
+
+    private static Object getPlayerFromView(Object playerView) {
+        if (playerView == null) return null;
         try {
-            Object prefs = getFieldValue(activity, "n"); // PlayerActivity.mPrefs
-            Object value = getFieldValue(prefs, "d"); // Prefs.subtitleUri
-            return value instanceof Uri ? (Uri) value : null;
+            return playerView.getClass().getMethod("getPlayer").invoke(playerView);
         } catch (Exception e) {
             return null;
         }
     }
 
+    private static SubtitlePrefsBridge getPrefsBridge(Activity activity) {
+        if (!(activity instanceof SubtitlePlayerBridge)) return null;
+        Object prefs = ((SubtitlePlayerBridge) activity).patch_getPrefs();
+        return prefs instanceof SubtitlePrefsBridge ? (SubtitlePrefsBridge) prefs : null;
+    }
+
+    private static Uri currentSubtitleUri(Activity activity) {
+        SubtitlePrefsBridge prefs = getPrefsBridge(activity);
+        return prefs == null ? null : prefs.patch_getSubtitleUri();
+    }
+
     private static Uri currentVideoUri(Activity activity) {
-        try {
-            Object prefs = getFieldValue(activity, "n"); // PlayerActivity.mPrefs
-            Object value = getFieldValue(prefs, "c"); // Prefs.mediaUri
-            return value instanceof Uri ? (Uri) value : null;
-        } catch (Exception e) {
-            return null;
-        }
+        SubtitlePrefsBridge prefs = getPrefsBridge(activity);
+        return prefs == null ? null : prefs.patch_getMediaUri();
     }
 
     private static String currentVideoKey(Context context) {
         if (!(context instanceof Activity)) return null;
         Uri media = currentVideoUri((Activity) context);
         if (media == null) return null;
+
+        String raw = media.toString();
+        String scheme = media.getScheme();
+        if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+            String path = media.getPath();
+            if (path != null && path.length() > 1) {
+                raw = scheme.toLowerCase(Locale.ROOT) + "://"
+                        + nullToEmpty(media.getAuthority()) + path;
+            }
+        }
+
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(media.toString().getBytes("UTF-8"));
+                    .digest(raw.getBytes(StandardCharsets.UTF_8));
             StringBuilder out = new StringBuilder();
             for (int i = 0; i < 12; i++) out.append(String.format(Locale.ROOT, "%02x", digest[i]));
             return out.toString();
         } catch (Exception e) {
-            return Integer.toHexString(media.toString().hashCode());
+            return Integer.toHexString(raw.hashCode());
         }
     }
 
@@ -1241,21 +1313,6 @@ public final class SubtitlePatch {
         return uri.getLastPathSegment();
     }
 
-    private static Method getMethod(Class<?> type, String name, Class<?>... parameters)
-            throws NoSuchMethodException {
-        Class<?> current = type;
-        while (current != null) {
-            try {
-                Method method = current.getDeclaredMethod(name, parameters);
-                method.setAccessible(true);
-                return method;
-            } catch (NoSuchMethodException ignored) {
-                current = current.getSuperclass();
-            }
-        }
-        throw new NoSuchMethodException(name);
-    }
-
     private static Object getFieldValue(Object object, String name) throws Exception {
         if (object == null) return null;
         Class<?> c = object.getClass();
@@ -1269,6 +1326,31 @@ public final class SubtitlePatch {
             }
         }
         throw new NoSuchFieldException(name);
+    }
+
+    private static boolean isActivityDead(Activity activity) {
+        if (activity == null || activity.isFinishing()) return true;
+        return Build.VERSION.SDK_INT >= 17 && activity.isDestroyed();
+    }
+
+    private static AlertDialog.Builder dialogBuilder(Activity activity) {
+        return new AlertDialog.Builder(activity, AlertDialog.THEME_DEVICE_DEFAULT_DARK);
+    }
+
+    private static ProgressDialog showProgress(Activity activity, String message) {
+        ProgressDialog progress = new ProgressDialog(activity, AlertDialog.THEME_DEVICE_DEFAULT_DARK);
+        progress.setMessage(message);
+        progress.setCancelable(false);
+        progress.show();
+        return progress;
+    }
+
+    private static void safeDismiss(ProgressDialog dialog) {
+        if (dialog == null) return;
+        try {
+            if (dialog.isShowing()) dialog.dismiss();
+        } catch (Exception ignored) {
+        }
     }
 
     private static void putOrRemove(SharedPreferences.Editor editor, String key, String value) {
