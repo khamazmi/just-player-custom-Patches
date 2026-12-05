@@ -1,4 +1,3 @@
-
 package app.template.patches.shared
 
 import app.morphe.patcher.patch.ApkFileType
@@ -12,7 +11,8 @@ object Constants {
         apkFileType = ApkFileType.APK,
         appIconColor = 0x000000,
         targets = listOf(
-            AppTarget(version = "0.220")
+            AppTarget(version = "0.220"),
+            AppTarget(version = "0.221")
         )
     )
 }
