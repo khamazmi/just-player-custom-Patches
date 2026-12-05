@@ -371,6 +371,9 @@ final class SubtitleNetwork {
         return bestScore >= 40 ? best : null;
     }
 
+    static SearchResponse searchAll(Context context, Identity id, String language) {
+        return search(context, id, language);
+    }
     static SearchResponse search(Context context, Identity id, String language) {
         SearchResponse response = new SearchResponse();
         SharedPreferences prefs = prefs(context);
@@ -1042,7 +1045,9 @@ final class SubtitleNetwork {
         if (!base.toLowerCase(Locale.ROOT).endsWith("/api/v1")) base += "/api/v1";
         return base;
     }
-
+    static void clearOpenSubtitlesSession() {
+        forgetOpenSubtitlesToken();
+    }
     private static synchronized void forgetOpenSubtitlesToken() {
         cachedOpenSubtitlesToken = null;
         cachedOpenSubtitlesUser = null;
