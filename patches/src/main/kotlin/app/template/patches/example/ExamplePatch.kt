@@ -1,8 +1,8 @@
-
 package app.template.patches.example
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.returnEarly
 import app.template.patches.shared.Constants.COMPATIBILITY_EXAMPLE
 
 @Suppress("unused")
@@ -12,7 +12,6 @@ val speedPatch = patch(
     default = true
 ) {
     compatibleWith(COMPATIBILITY_EXAMPLE)
-
     extendWith("extensions/extension.mpe")
 
     execute {
@@ -20,21 +19,17 @@ val speedPatch = patch(
             0,
             """
                 invoke-static {p0, p1}, Lapp/template/extension/extension/ExamplePatch;->handleSpeedTouch(Landroid/view/View;Landroid/view/MotionEvent;)Z
-                move-result v0
-                if-eqz v0, :morphe_speed_continue
-                const/4 v0, 0x1
-                return v0
+                move-result t0
+                if-eqz t0, :morphe_speed_continue
+                const/4 t0, 0x1
+                return t0
                 :morphe_speed_continue
+                nop
             """
         )
 
         // Disable the original long-press lock automatically.
-        LongPressLockFingerprint.method.addInstructions(
-            0,
-            """
-                return-void
-            """
-        )
+        LongPressLockFingerprint.method.returnEarly()
     }
 }
 
@@ -45,7 +40,6 @@ val playerLockPatch = patch(
     default = false
 ) {
     compatibleWith(COMPATIBILITY_EXAMPLE)
-
     extendWith("extensions/extension.mpe")
 
     execute {
@@ -53,11 +47,12 @@ val playerLockPatch = patch(
             0,
             """
                 invoke-static {p0, p1}, Lapp/template/extension/extension/ExamplePatch;->handleLockTouch(Landroid/view/View;Landroid/view/MotionEvent;)Z
-                move-result v0
-                if-eqz v0, :morphe_playerlock_continue
-                const/4 v0, 0x1
-                return v0
+                move-result t0
+                if-eqz t0, :morphe_playerlock_continue
+                const/4 t0, 0x1
+                return t0
                 :morphe_playerlock_continue
+                nop
             """
         )
     }
