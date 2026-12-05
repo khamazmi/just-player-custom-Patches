@@ -83,24 +83,25 @@ public final class SubtitlePatch {
     private SubtitlePatch() {
     }
 
+    // Hooked at index 0 of PlayerActivity.onCreate(). Defer decor lookup until onCreate completes.
     public static void install(Activity activity) {
         if (isActivityDead(activity)) return;
-        final View decor = activity.getWindow().getDecorView();
         final int[] attempts = {0};
         Runnable attach = new Runnable() {
             @Override
             public void run() {
                 if (isActivityDead(activity)) return;
                 if (installButton(activity)) return;
-                if (++attempts[0] < 35) decor.postDelayed(this, 350L);
+                if (++attempts[0] < 35) MAIN.postDelayed(this, 350L);
             }
         };
-        decor.post(attach);
+        MAIN.post(attach);
     }
 
     private static boolean installButton(Activity activity) {
         ImageButton existing = BUTTONS.get(activity);
         if (existing != null && existing.getParent() != null) return true;
+        if (activity.getWindow() == null) return false;
 
         int subtitleId = activity.getResources().getIdentifier(
                 "exo_subtitle", "id", activity.getPackageName());
@@ -200,9 +201,10 @@ public final class SubtitlePatch {
         MAIN.postDelayed(() -> applySubtitleStyle(activity), 900L);
     }
 
-    // Hooked at the end of PlayerActivity.updateSubtitleStyle(Context) and setSubtitleTextSize(int).
+    // Hooked at index 0 of updateSubtitleStyle / setSubtitleTextSize; posts until stock update finishes.
     public static void onSubtitleStyleApplied(Activity activity) {
-        applySubtitleStyle(activity);
+        if (isActivityDead(activity)) return;
+        MAIN.post(() -> applySubtitleStyle(activity));
     }
 
     private static void detachTrackObserver(Activity activity) {
